@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Run the prespecified PhyClone validation panel or native-host pilot.
+
+  python3 -I scripts/run_phyclone.py validation
+  python3 -I scripts/run_phyclone.py pilot
+
+Completed artifacts are verified and reused. Failures and partial outputs remain
+under runs/; this command never deletes an existing run.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+from pathlib import Path
+import platform
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import canonical as c
+import phyclone_native as native
+import phyclone_preprocess as prep
+import phyclone_panel
+from run_in_env import checksum_tree
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class CaseFailure(ValueError):
+    def __init__(self, classification, message):
+        super().__init__(message)
+        self.classification = classification
+
+
+def verify_artifact(directory, case_dir, mode):
+    artifact = json.loads((directory / "artifact.json").read_text())
+    required_files = {"data.tsv", "clusterer.tsv", "clusters.tsv", "exclusions.json", "id_mapping.tsv"}
+    if (artifact["preprocessing_mode"] != mode or artifact["case_id"] != case_dir.name
+            or directory.name != f"bundle-{artifact['seed_bundle']}"):
+        raise CaseFailure("preprocessing_failure", "artifact case/mode/seed-bundle mismatch")
+    if (set(artifact["canonical_hashes"]) != {"metadata.json", "observations.jsonl"}
+            or not required_files.issubset(artifact["files"])
+            or artifact["observation_allowlist"] != list(c.INPUT_FIELDS)):
+        raise CaseFailure("preprocessing_failure", "artifact lacks required input provenance")
+    for name, digest in artifact["canonical_hashes"].items():
+        if c.sha256(case_dir / name) != digest:
+            raise CaseFailure("preprocessing_failure", "canonical input changed since clustering")
+    for name, info in artifact["files"].items():
+        if Path(name).name != name or info["preprocessing_mode"] != mode or c.sha256(directory / name) != info["sha256"]:
+            raise CaseFailure("preprocessing_failure", "derived artifact hash/mode mismatch")
+    return artifact
+
+
+def classify(record):
+    if not record["inputs"]["unchanged"]:
+        return "invalid_output"
+    if record.get("exit_reason") == "timeout":
+        return "timeout"
+    if record["exit_status"] in (137, -9):
+        return "memory_limit"
+    return "numerical_failure"
+
+
+def execute(panel, phase, run_id, inputs, command, settings, seed, cpus):
+    record_path = ROOT / "runs" / run_id / "execution.json"
+    limit = panel["budget"][f"{phase}_safety_limit_seconds"]
+    if not record_path.exists():
+        spent = 0.0
+        for path in (ROOT / "runs").glob("*/execution.json"):
+            record = json.loads(path.read_text())
+            record_phase = record.get("settings", {}).get("phase")
+            if record_phase is None and record["run_id"].startswith("cluster-"):
+                record_phase = "validation"
+            if record_phase == phase:
+                spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
+        if spent + cpus * limit > panel["budget"][f"{phase}_cpu_hours"] * 3600:
+            raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
+        args = [sys.executable, "-I", str(ROOT / "scripts/run_in_env.py"), "--image", "phyclone",
+                "--run-id", run_id, "--cpus", str(cpus), "--memory", panel["budget"]["memory"],
+                "--timeout", str(limit)]
+        if seed is not None:
+            args += ["--seed", str(seed)]
+        for path in inputs:
+            args += ["--input", str(path)]
+        for key, value in settings.items():
+            args += ["--setting", f"{key}={value}"]
+        subprocess.run([*args, "--", *command], check=False)
+    if not record_path.exists():
+        raise CaseFailure("unsupported_input", "wrapper could not start; no execution record")
+    record = json.loads(record_path.read_text())
+    if record["command"] != command or record["seed"] != seed or record["settings"] != {k: str(v) for k, v in settings.items()}:
+        raise CaseFailure("invalid_output", "existing execution settings differ; refusing reuse")
+    if record["tool_commit"] != native.PINNED_COMMIT:
+        raise CaseFailure("invalid_output", "image does not match pinned PhyClone commit")
+    expected_limits = {"cpus": str(cpus), "memory": panel["budget"]["memory"], "timeout_seconds": limit}
+    expected_mounts = {str(path.resolve()): f"/inputs/{path.name}" for path in inputs}
+    if record["limits"] != expected_limits or record["inputs"]["mounts"] != expected_mounts:
+        raise CaseFailure("invalid_output", "execution resource limits or mounted inputs differ; refusing reuse")
+    if (record["inputs"]["checksums_before"] != checksum_tree(inputs)
+            or record["inputs"]["checksums_after"] != record["inputs"]["checksums_before"]):
+        raise CaseFailure("invalid_output", "execution inputs changed; refusing reuse")
+    if record["exit_status"] or not record["inputs"]["unchanged"]:
+        raise CaseFailure(classify(record), f"failed execution: {record_path.relative_to(ROOT)}")
+    if phase == "pilot" and (record["emulated"] or record["container_arch"] != "amd64"
+                             or record["host"]["os"] != "Linux" or record["host"]["arch"] != "amd64"):
+        raise CaseFailure("stability_concern", "pilot execution did not meet native x86-64 Linux gate")
+    return record_path.parent / "out"
+
+
+def settings_for(panel, variant, mode, naive):
+    settings = {k: v for k, v in panel["phyclone_settings"].items()
+                if k not in ("source", "outlier_configuration", "cluster_file_required")}
+    settings.update({k: variant[k] for k in ("burnin", "num_iters", "num_chains")})
+    configuration = panel["phyclone_settings"]["outlier_configuration"]
+    if configuration.get("status") != "frozen-after-input-cross-check":
+        raise CaseFailure("unsupported_input", "outlier configuration has not passed task 3.1")
+    assign = mode in ("estimated-pyclone-vi", "archived-hgsoc-study") and not naive
+    settings.update(outlier_prob=0 if naive else configuration["outlier_prob"],
+                    assign_loss_prob=assign, preprocessing_mode=mode,
+                    configuration_label="naive" if naive else "primary-loss" if assign else "global-loss")
+    return settings
+
+
+def run_case(panel, entry, mode, variant, phase="validation", naive=False):
+    case_id, bundle = entry["panel_id"], variant["seed_bundle"]
+    seed = next(s["phyclone"] for s in panel["seed_bundles"] if s["bundle"] == bundle)
+    tag = f"{phase}-b{bundle}-c{variant['num_chains']}-n{variant['num_iters']}"
+    if naive:
+        tag += "-naive"
+    run_id = f"phyclone-{case_id}-{mode}-{tag}"
+    result_dir = ROOT / "runs" / run_id
+    result_dir.mkdir(parents=True, exist_ok=True)
+    result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "variant": variant,
+              "run_id": run_id, "seed": seed, "naive": naive, "failure_class": None}
+    metadata, assignments = None, {}
+    artifact_dir = ROOT / "data/derived" / case_id / mode / f"bundle-{bundle}"
+    try:
+        try:
+            metadata, observations = c.read_case(ROOT / "data/canonical" / case_id)
+        except (OSError, KeyError, ValueError) as exc:
+            raise CaseFailure("unsupported_input", "canonical case is missing or invalid; universe unavailable") from exc
+        dropped = c.exclusions(observations)
+        if not artifact_dir.exists():
+            prep.prepare(ROOT / "data/canonical" / case_id, mode, panel, bundle=bundle, root=ROOT)
+        artifact = verify_artifact(artifact_dir, ROOT / "data/canonical" / case_id, mode)
+        assignments = prep.cluster_assignments(prep.table(artifact_dir / "clusters.tsv"),
+            set(metadata["universe"]["mutations"]) - set(dropped), metadata["universe"]["samples"])
+        settings = settings_for(panel, variant, mode, naive)
+        settings.update(cluster_sha256=c.sha256(artifact_dir / "clusters.tsv"),
+                        preprocessing_artifact_sha256=c.sha256(artifact_dir / "artifact.json"),
+                        data_sha256=c.sha256(artifact_dir / "data.tsv"), seed_bundle=bundle, phase=phase)
+        inp = f"/inputs/{artifact_dir.name}"
+        command = ["phyclone", "run", "-i", f"{inp}/data.tsv", "-c", f"{inp}/clusters.tsv", "-o", "/out/trace.h5", "--seed", str(seed)]
+        for key in ("burnin", "num_iters", "num_chains", "thin", "density", "precision", "grid_size", "num_particles",
+                    "proposal", "num_samples_data_point", "num_samples_prune_regraph", "concentration_value",
+                    "subtree_update_prob", "resample_threshold", "high_loss_prob", "outlier_prob"):
+            command += ["--" + key.replace("_", "-"), str(settings[key])]
+        command += ["--concentration-update" if settings["concentration_update"] else "--no-concentration-update"]
+        if settings["assign_loss_prob"]:
+            command += ["--assign-loss-prob"]
+        output = execute(panel, phase, run_id + "-inference", [artifact_dir], command, settings, seed, variant["num_chains"])
+        summary_command = ["sh", "-c",
+            'phyclone map -i "$1" -t /out/map.nwk -o /out/map.tsv -s /out/map_sample_prevalence.tsv && '
+            'phyclone consensus -i "$1" -t /out/consensus.nwk -o /out/consensus.tsv -s /out/consensus_sample_prevalence.tsv && '
+            'phyclone topology-report -i "$1" -o /out/TOPOLOGY_TABLE.tsv -t /out/SAMPLED_TOPOLOGIES.tar.gz && '
+            'python /inputs/phyclone_trace.py --trace "$1" --data "$2" --clusters "$3" --output /out/trace_validation.json '
+            '--chains "$4" --num-iters "$5" --thin "$6" --seed "$7"', "summarize",
+            "/inputs/out/trace.h5", f"{inp}/data.tsv", f"{inp}/clusters.tsv", str(variant["num_chains"]),
+            str(variant["num_iters"]), str(settings["thin"]), str(seed)]
+        summary_output = execute(panel, phase, run_id + "-summaries", [output, artifact_dir, ROOT / "scripts/phyclone_trace.py"],
+                                 summary_command, settings, None, 1)
+        result["native_summary"] = native.summarize(summary_output, metadata["universe"]["mutations"], assignments,
+            dropped, run_id, mode, result_dir / "pairs")
+        result["failure_class"] = result["native_summary"]["failure_class"]
+        result["preprocessing_artifact_sha256"] = settings["preprocessing_artifact_sha256"]
+        result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "summaries")]
+    except (CaseFailure, native.NativeOutputError, prep.PreprocessingError, OSError, KeyError, ValueError) as exc:
+        result["failure_class"] = getattr(exc, "classification", getattr(exc, "failure_class", "preprocessing_failure"))
+        result["failure_detail"] = str(exc)
+        # Failed cases retain every universe pair in the denominator.
+        if metadata is None:
+            result["failure_coverage"] = None
+            result["universe_unavailable"] = True
+        else:
+            pairs_dir = result_dir / "pairs"
+            pairs_dir.mkdir(exist_ok=True)
+            result["failure_coverage"] = c.write_pairs(pairs_dir / "failed.tsv.gz",
+                c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded={}, run_id=run_id,
+                            mode=mode, identity="run_failed", denominator=1))
+    result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "summaries")
+                                    if (ROOT / "runs" / f"{run_id}-{stage}" / "execution.json").exists()]
+    (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
+    return result
+
+
+def native_host():
+    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
+        return False
+    proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
+    return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("phase", choices=("validation", "pilot"))
+    parser.add_argument("--case", action="append", default=[])
+    parser.add_argument("--mode", choices=c.MODES)
+    args = parser.parse_args(argv)
+    panel = json.loads((ROOT / "manifests/phyclone_panel.json").read_text())
+    phyclone_panel.check(panel, ROOT)
+    if args.phase == "pilot" and not native_host():
+        print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
+        return 2
+    entries = list(panel["cases"])
+    if args.phase == "validation":
+        entries.append({"panel_id": "D3-selected", "preprocessing_modes": ["estimated-pyclone-vi"]})
+    if args.case:
+        known = {entry["panel_id"] for entry in entries}
+        if set(args.case) - known:
+            parser.error("unknown panel case")
+        entries = [entry for entry in entries if entry["panel_id"] in args.case]
+    results = []
+    if args.phase == "validation":
+        for entry in entries:
+            for mode in entry["preprocessing_modes"]:
+                if args.mode and args.mode != mode:
+                    continue
+                results.append(run_case(panel, entry, mode, panel["validation_variant"]))
+            if entry.get("naive_check") and not args.mode:
+                results.append(run_case(panel, entry, "estimated-pyclone-vi", panel["validation_variant"], naive=True))
+    else:
+        for entry in entries:
+            if entry["panel_id"] not in panel["pilot_variants"]["cases"]:
+                continue
+            for bundle, chains, effort in itertools.product(panel["pilot_variants"]["seed_bundles"],
+                    panel["pilot_variants"]["num_chains"], panel["pilot_variants"]["iterations"]):
+                results.append(run_case(panel, entry, "estimated-pyclone-vi",
+                    {"seed_bundle": bundle, "num_chains": chains, "burnin": effort["burnin"], "num_iters": effort["num_iters"]}, phase="pilot"))
+    destination = ROOT / "runs" / f"phyclone_{args.phase}_results.json"
+    destination.write_text(json.dumps(results, indent=2) + "\n")
+    return int(any(result["failure_class"] for result in results))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

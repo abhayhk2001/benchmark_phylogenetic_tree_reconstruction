@@ -1,8 +1,8 @@
 # Benchmarking foundation
 
 Environments and dataset acquisition for the Stage 1 tumour-phylogeny benchmark
-(`../stage_1_benchmarking_protocol.md`). OpenSpec change:
-`openspec/changes/prepare-benchmark-environments-and-data/`.
+(`../stage_1_benchmarking_protocol.md`). Completed [OpenSpec change](openspec/changes/archive/2026-11-20-prepare-benchmark-environments-and-data/).
+Active: [PhyClone adapters and pilot change](openspec/changes/validate-phyclone-adapters-and-pilot/).
 
 ## Layout
 
@@ -29,7 +29,7 @@ python3 -I scripts/acquire.py             # download + verify + extract (rerun =
 python3 -I scripts/inventory.py           # D1/D2 role-separated inventories
 scripts/d3_audit.sh                       # D3 eligibility -> reports/d3_eligibility.{md,json}
 python3 -I scripts/foundation_status.py   # reports/foundation_status.md
-python3 -I -m unittest discover -s tests  # acquisition tests (local fixtures)
+python3 -I -m unittest discover -s tests  # acquisition and adapter fixtures
 ```
 
 Re-locking (only when intentionally changing versions): `scripts/lock_python.sh <image>` and
@@ -43,6 +43,32 @@ python3 -I scripts/run_in_env.py --image pairtree --run-id my-run --input path/t
 ```
 
 Inputs are mounted read-only at `/inputs/<basename>`. Outputs go to `/out`, which is `runs/<run-id>/out`.
+Add `--timeout SECONDS` for a wall-clock safety limit; a timeout removes the container
+and retains its execution record and partial outputs.
+
+## PhyClone validation and pilot
+
+The fixed [panel manifest](manifests/phyclone_panel.json) pins case/sample selections,
+input hashes, clustering modes, seeds, settings, and budgets. See the
+[canonical schema](docs/canonical_schema.md) and
+[native support semantics](docs/phyclone_trace_semantics.md).
+
+```sh
+python3 -I scripts/phyclone_panel.py check
+python3 -I scripts/load_cases.py
+python3 -I scripts/load_d3.py             # inspect image; identifiers stay local
+python3 -I scripts/run_phyclone.py validation
+python3 -I scripts/phyclone_reports.py
+python3 -I scripts/run_phyclone.py pilot  # requires native x86-64 Linux
+openspec validate validate-phyclone-adapters-and-pilot --strict
+```
+
+The runner verifies and reuses completed inputs/executions; it retains classified
+failures and never deletes existing runs. Validation uses reduced inference effort
+for adapter correctness. Only native x86-64 Linux evidence can establish pilot
+capacity or inference stability. Full-benchmark B = 100 and 20–30 tumours per cell
+remain provisional pending comparator pilots. Reports are aggregate summaries;
+canonical cases, clustering artifacts, and relationship tables stay in ignored paths.
 
 ## Restrictions
 

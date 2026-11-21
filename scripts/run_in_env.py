@@ -11,6 +11,8 @@ only to runs/<run-id>/out (mounted at /out). The command runs under GNU
 runs/<run-id>/execution.json records the image, commit, command, seed, thread
 environment, limits, host/container architecture, emulation, timings, peak RSS,
 exit status, input checksums before/after, and produced artifacts.
+An optional --timeout SECONDS removes the container on expiry and retains partial
+artifacts with exit_reason=timeout. Without it, record fields are unchanged.
 """
 from __future__ import annotations
 
@@ -18,12 +20,15 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import platform
 import re
 import shutil
 import subprocess
 import sys
+import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,8 +73,8 @@ def parse_gnu_time(text: str) -> dict:
     rss = grab("Maximum resident set size (kbytes)")
     return {
         "elapsed_seconds": to_seconds(grab("Elapsed (wall clock) time (h:mm:ss or m:ss)")),
-        "user_seconds": float(grab("User time (seconds)") or "nan"),
-        "system_seconds": float(grab("System time (seconds)") or "nan"),
+        "user_seconds": float(grab("User time (seconds)")) if grab("User time (seconds)") else None,
+        "system_seconds": float(grab("System time (seconds)")) if grab("System time (seconds)") else None,
         "peak_rss_kib": int(rss) if rss else None,
         "percent_cpu": grab("Percent of CPU this job got"),
         "time_exit_status": int(grab("Exit status") or -1),
@@ -89,6 +94,7 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, help="recorded; also exported as BENCH_SEED")
     ap.add_argument("--cpus", default="1")
     ap.add_argument("--memory", default="6g")
+    ap.add_argument("--timeout", type=float, help="optional positive wall-clock safety limit in seconds")
     ap.add_argument("--workdir", default="/out")
     ap.add_argument("--setting", action="append", default=[], metavar="KEY=VALUE",
                     help="tool settings to record (chains, processes, beam width, ...)")
@@ -98,6 +104,8 @@ def main(argv=None) -> int:
     cmd = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
     if not cmd:
         ap.error("no command given after --")
+    if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
+        ap.error("--timeout must be finite and greater than zero")
 
     image = args.image if ("/" in args.image or ":" in args.image) else f"{IMAGE_PREFIX}/{args.image}:latest"
     run_dir = ROOT / "runs" / args.run_id
@@ -129,6 +137,9 @@ def main(argv=None) -> int:
                   "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
                   "-e", "NUMBA_CACHE_DIR=/tmp/numba", "-e", "MPLCONFIGDIR=/tmp/mpl",
                   "-v", f"{out_dir}:/out", "-v", f"{meta_dir}:/meta", "-w", args.workdir]
+    container_name = f"bench-timeout-{uuid.uuid4().hex}" if args.timeout is not None else None
+    if container_name:
+        docker_cmd += ["--name", container_name]
     for p in inputs:
         docker_cmd += ["-v", f"{p}:/inputs/{p.name}:ro"]
     for k, v in env.items():
@@ -136,13 +147,33 @@ def main(argv=None) -> int:
     docker_cmd += [image, "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
 
     started = now()
+    clock_start = time.monotonic()
+    timed_out = False
+    cleanup_exit_status, cleanup_error = None, None
     with open(meta_dir / "stdout.log", "wb") as so, open(meta_dir / "stderr.log", "wb") as se:
-        proc = subprocess.run(docker_cmd, stdout=so, stderr=se)
+        try:
+            proc = subprocess.run(docker_cmd, stdout=so, stderr=se, timeout=args.timeout)
+            exit_status = proc.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            exit_status = 124
+            # Killing the Docker client alone leaves its workload running.
+            try:
+                cleanup = subprocess.run(["docker", "rm", "--force", container_name],
+                                         stdout=so, stderr=se, timeout=30)
+                cleanup_exit_status = cleanup.returncode
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                cleanup_error = str(exc)
     ended = now()
 
     after = checksum_tree(inputs)
     time_txt = meta_dir / "time.txt"
     timing = parse_gnu_time(time_txt.read_text()) if time_txt.exists() else {}
+    if timed_out:
+        timing["elapsed_seconds"] = time.monotonic() - clock_start
+    if timing.get("elapsed_seconds") is None:
+        timing["elapsed_seconds"] = time.monotonic() - clock_start
+    timing.setdefault("peak_rss_kib", None)
     artifacts = sorted(str(p.relative_to(out_dir)) for p in out_dir.rglob("*") if p.is_file())
     record = {
         "run_id": args.run_id,
@@ -163,7 +194,7 @@ def main(argv=None) -> int:
         "emulated": image_arch != daemon_arch,
         "started": started,
         "ended": ended,
-        "exit_status": proc.returncode,
+        "exit_status": exit_status,
         **timing,
         "inputs": {"mounts": {str(p): f"/inputs/{p.name}" for p in inputs},
                    "checksums_before": before, "checksums_after": after,
@@ -171,9 +202,16 @@ def main(argv=None) -> int:
         "artifacts": artifacts,
         "docker_command": docker_cmd,
     }
-    (run_dir / "execution.json").write_text(json.dumps(record, indent=2))
-    status = "ok" if proc.returncode == 0 and record["inputs"]["unchanged"] else "FAILED"
-    print(f"[{status}] {args.run_id}: exit={proc.returncode} elapsed={timing.get('elapsed_seconds')}s "
+    if args.timeout is not None:
+        record["limits"]["timeout_seconds"] = args.timeout
+    if timed_out:
+        record["exit_reason"] = "timeout"
+        record["container_cleanup_exit_status"] = cleanup_exit_status
+        if cleanup_error:
+            record["container_cleanup_error"] = cleanup_error
+    (run_dir / "execution.json").write_text(json.dumps(record, indent=2, allow_nan=False))
+    status = "ok" if exit_status == 0 and record["inputs"]["unchanged"] else "FAILED"
+    print(f"[{status}] {args.run_id}: exit={exit_status} elapsed={timing.get('elapsed_seconds')}s "
           f"peak_rss={timing.get('peak_rss_kib')}KiB emulated={record['emulated']} -> {run_dir}/execution.json")
     return 0 if status == "ok" else 1
 
