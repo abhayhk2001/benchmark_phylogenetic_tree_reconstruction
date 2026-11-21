@@ -1,0 +1,31 @@
+backports-abc==0.5
+backports.functools-lru-cache==1.6.1
+certifi==2019.11.28
+cycler==0.10.0
+enum34==1.1.10
+funcsigs==1.0.2
+functools32==3.2.3.post2
+futures==3.3.0
+kiwisolver==1.1.0
+llvmlite==0.31.0
+matplotlib==2.2.5
+numba==0.47.0
+numpy==1.16.5
+pandas==0.24.2
+patsy==0.5.1
+pip==20.1.1
+PyClone @ file:///opt/conda/conda-bld/pyclone_1595903136995/work
+PyDP @ file:///opt/conda/conda-bld/pydp_1595829013532/work
+pyparsing==2.4.7
+python-dateutil==2.8.1
+pytz==2020.1
+PyYAML==5.3.1
+scipy==1.2.1
+seaborn==0.9.0
+setuptools==44.0.0.post20200102
+singledispatch @ file:///home/conda/feedstock_root/build_artifacts/singledispatch_1614388326733/work
+six @ file:///home/conda/feedstock_root/build_artifacts/six_1620240208055/work
+statsmodels==0.10.2
+subprocess32==3.5.4
+tornado==5.1.1
+wheel==0.37.1

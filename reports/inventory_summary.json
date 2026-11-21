@@ -1,0 +1,65 @@
+{
+  "D2": {
+    "collection": "D2",
+    "cases": 6,
+    "files_by_role": {
+      "real_reference": 24,
+      "program_input": 36,
+      "study_cluster": 18,
+      "archived_output": 132
+    },
+    "cases_by_unit": {
+      "p2_wgs": 1,
+      "p2_wgs_t": 1,
+      "p3_wgs": 1,
+      "p3_wgs_t": 1,
+      "p9_wgs": 1,
+      "p9_wgs_t": 1
+    },
+    "patients": [
+      "2",
+      "3",
+      "9"
+    ],
+    "configurations": [
+      "p2_wgs",
+      "p2_wgs_t",
+      "p3_wgs",
+      "p3_wgs_t",
+      "p9_wgs",
+      "p9_wgs_t"
+    ],
+    "checks": {
+      "six_configs_three_patients": true,
+      "two_configs_per_patient": true,
+      "references_present": true,
+      "study_clusters_present": true
+    },
+    "ok": true
+  },
+  "D1": {
+    "collection": "D1",
+    "cases": 1626,
+    "files_by_role": {
+      "simulated_truth": 5502,
+      "program_input": 10032,
+      "archived_cluster": 4428,
+      "archived_output": 31296
+    },
+    "cases_by_unit": {
+      "CONIPHER_No-Noise": 150,
+      "CONIPHER_Noise": 150,
+      "Copy_Number_Error": 450,
+      "FS-CRP_Loss": 300,
+      "Pairtree": 576
+    },
+    "truth_named_input_files": 0,
+    "checks": {
+      "all_strata_present": true,
+      "every_case_has_truth": true,
+      "every_case_has_inputs": true,
+      "no_truth_under_inputs": true
+    },
+    "ok": true
+  }
+}

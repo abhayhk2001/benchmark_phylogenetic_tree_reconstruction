@@ -1,0 +1,7 @@
+collection	unit	case	patient	configuration	n_simulated_truth	n_real_reference	n_program_input	n_study_cluster	n_archived_cluster	n_archived_output	n_documentation	archived_status
+D2	p2_wgs	p2	2	WGS	0	4	6	3	0	22	0	conipher=PASS;fastBE=PASS;orchard=PASS;pairtree=PASS;phyclone_outliers=PASS
+D2	p2_wgs_t	p2	2	WGS+targeted	0	4	6	3	0	22	0	conipher=PASS;fastBE=PASS;orchard=PASS;pairtree=PASS;phyclone_outliers=PASS
+D2	p3_wgs	p3	3	WGS	0	4	6	3	0	22	0	conipher=PASS;fastBE=PASS;orchard=PASS;pairtree=PASS;phyclone_outliers=PASS
+D2	p3_wgs_t	p3	3	WGS+targeted	0	4	6	3	0	22	0	conipher=PASS;fastBE=PASS;orchard=PASS;pairtree=PASS;phyclone_outliers=PASS
+D2	p9_wgs	p9	9	WGS	0	4	6	3	0	22	0	conipher=PASS;fastBE=PASS;orchard=PASS;pairtree=PASS;phyclone_outliers=PASS
+D2	p9_wgs_t	p9	9	WGS+targeted	0	4	6	3	0	22	0	conipher=PASS;fastBE=PASS;orchard=PASS;pairtree=PASS;phyclone_outliers=PASS

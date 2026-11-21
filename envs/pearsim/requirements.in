@@ -1,0 +1,6 @@
+# Legacy stack for pearsim (uses np.int, removed in numpy 1.24) + pairtree lib (numba)
+numpy==1.21.6
+scipy==1.7.3
+numba==0.55.2
+tqdm
+scikit-learn==1.0.2

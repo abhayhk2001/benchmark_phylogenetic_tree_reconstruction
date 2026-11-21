@@ -1,0 +1,211 @@
+collection	unit	case	role	method	relative_path	bytes
+D2	p2_wgs	p2	real_reference		HGSOC/configs/p2_wgs/data_archive/p2/ground_truth/data.tsv	1575140
+D2	p2_wgs	p2	real_reference		HGSOC/configs/p2_wgs/data_archive/p2/ground_truth/ground_truth_coloured.png	176458
+D2	p2_wgs	p2	real_reference		HGSOC/configs/p2_wgs/data_archive/p2/ground_truth/results.tsv	1101050
+D2	p2_wgs	p2	real_reference		HGSOC/configs/p2_wgs/data_archive/p2/ground_truth/tree.json	2601
+D2	p2_wgs	p2	program_input	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/conipher/conipher_tree_build_only_input.tsv	2714304
+D2	p2_wgs	p2	program_input	fastBE	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/fastBE/fastbe_input_mtx.txt	196
+D2	p2_wgs	p2	program_input	fastBE	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/fastBE/frequency_table.tsv	596
+D2	p2_wgs	p2	study_cluster	orchard	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/orchard/params.json	44564
+D2	p2_wgs	p2	program_input	orchard	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/orchard/ssms.tsv	474040
+D2	p2_wgs	p2	study_cluster	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/pairtree/params.json	44564
+D2	p2_wgs	p2	program_input	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/pairtree/ssms.tsv	474040
+D2	p2_wgs	p2	program_input	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/phyclone_outliers/data.tsv	1575140
+D2	p2_wgs	p2	study_cluster	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_inputs/phyclone_outliers/results.tsv	1101050
+D2	p2_wgs	p2	archived_output	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/conipher/PREFIX.tree.RDS	952011
+D2	p2_wgs	p2	archived_output	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/conipher/conipher_ID_map.tsv	168220
+D2	p2_wgs	p2	archived_output	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/conipher/edges_file.tsv	35
+D2	p2_wgs	p2	archived_output	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/conipher/exit.status	5
+D2	p2_wgs	p2	archived_output	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/conipher/tree.json	186253
+D2	p2_wgs	p2	archived_output	conipher	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/conipher/treeTable.tsv	2652223
+D2	p2_wgs	p2	archived_output	fastBE	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/fastBE/exit.status	5
+D2	p2_wgs	p2	archived_output	fastBE	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/fastBE/fastbe_tree.txt	33
+D2	p2_wgs	p2	archived_output	fastBE	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/fastBE/tree.json	189080
+D2	p2_wgs	p2	archived_output	orchard	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/orchard/exit.status	5
+D2	p2_wgs	p2	archived_output	orchard	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/orchard/trace.npz	9399
+D2	p2_wgs	p2	archived_output	orchard	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/orchard/tree.json	187216
+D2	p2_wgs	p2	archived_output	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/pairtree/exit.status	5
+D2	p2_wgs	p2	archived_output	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/pairtree/results.html	2911841
+D2	p2_wgs	p2	archived_output	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/pairtree/results.json	2254
+D2	p2_wgs	p2	archived_output	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/pairtree/trace.npz	8780
+D2	p2_wgs	p2	archived_output	pairtree	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/pairtree/tree.json	188336
+D2	p2_wgs	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/phyclone_outliers/exit.status	5
+D2	p2_wgs	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/phyclone_outliers/results.tsv	869337
+D2	p2_wgs	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/phyclone_outliers/topology_report.tsv	395
+D2	p2_wgs	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/phyclone_outliers/tree.json	187902
+D2	p2_wgs	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs/data_archive/p2/program_outputs/phyclone_outliers/tree.nwk	23
+D2	p2_wgs_t	p2	real_reference		HGSOC/configs/p2_wgs_t/data_archive/p2/ground_truth/data.tsv	1575518
+D2	p2_wgs_t	p2	real_reference		HGSOC/configs/p2_wgs_t/data_archive/p2/ground_truth/ground_truth_coloured.png	176458
+D2	p2_wgs_t	p2	real_reference		HGSOC/configs/p2_wgs_t/data_archive/p2/ground_truth/results.tsv	1101561
+D2	p2_wgs_t	p2	real_reference		HGSOC/configs/p2_wgs_t/data_archive/p2/ground_truth/tree.json	2601
+D2	p2_wgs_t	p2	program_input	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/conipher/conipher_tree_build_only_input.tsv	2716441
+D2	p2_wgs_t	p2	program_input	fastBE	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/fastBE/fastbe_input_mtx.txt	196
+D2	p2_wgs_t	p2	program_input	fastBE	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/fastBE/frequency_table.tsv	595
+D2	p2_wgs_t	p2	study_cluster	orchard	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/orchard/params.json	44564
+D2	p2_wgs_t	p2	program_input	orchard	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/orchard/ssms.tsv	474423
+D2	p2_wgs_t	p2	study_cluster	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/pairtree/params.json	44564
+D2	p2_wgs_t	p2	program_input	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/pairtree/ssms.tsv	474423
+D2	p2_wgs_t	p2	program_input	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/phyclone_outliers/data.tsv	1575518
+D2	p2_wgs_t	p2	study_cluster	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_inputs/phyclone_outliers/results.tsv	1101561
+D2	p2_wgs_t	p2	archived_output	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/conipher/PREFIX.tree.RDS	972948
+D2	p2_wgs_t	p2	archived_output	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/conipher/conipher_ID_map.tsv	168220
+D2	p2_wgs_t	p2	archived_output	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/conipher/edges_file.tsv	35
+D2	p2_wgs_t	p2	archived_output	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/conipher/exit.status	5
+D2	p2_wgs_t	p2	archived_output	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/conipher/tree.json	186253
+D2	p2_wgs_t	p2	archived_output	conipher	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/conipher/treeTable.tsv	2654342
+D2	p2_wgs_t	p2	archived_output	fastBE	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/fastBE/exit.status	5
+D2	p2_wgs_t	p2	archived_output	fastBE	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/fastBE/fastbe_tree.txt	33
+D2	p2_wgs_t	p2	archived_output	fastBE	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/fastBE/tree.json	189094
+D2	p2_wgs_t	p2	archived_output	orchard	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/orchard/exit.status	5
+D2	p2_wgs_t	p2	archived_output	orchard	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/orchard/trace.npz	8960
+D2	p2_wgs_t	p2	archived_output	orchard	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/orchard/tree.json	187226
+D2	p2_wgs_t	p2	archived_output	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/pairtree/exit.status	5
+D2	p2_wgs_t	p2	archived_output	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/pairtree/results.html	2912245
+D2	p2_wgs_t	p2	archived_output	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/pairtree/results.json	2242
+D2	p2_wgs_t	p2	archived_output	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/pairtree/trace.npz	8664
+D2	p2_wgs_t	p2	archived_output	pairtree	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/pairtree/tree.json	188318
+D2	p2_wgs_t	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/phyclone_outliers/exit.status	5
+D2	p2_wgs_t	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/phyclone_outliers/results.tsv	871032
+D2	p2_wgs_t	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/phyclone_outliers/topology_report.tsv	403
+D2	p2_wgs_t	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/phyclone_outliers/tree.json	187918
+D2	p2_wgs_t	p2	archived_output	phyclone_outliers	HGSOC/configs/p2_wgs_t/data_archive/p2/program_outputs/phyclone_outliers/tree.nwk	23
+D2	p3_wgs	p3	real_reference		HGSOC/configs/p3_wgs/data_archive/p3/ground_truth/data.tsv	910039
+D2	p3_wgs	p3	real_reference		HGSOC/configs/p3_wgs/data_archive/p3/ground_truth/ground_truth_coloured.png	210601
+D2	p3_wgs	p3	real_reference		HGSOC/configs/p3_wgs/data_archive/p3/ground_truth/results.tsv	659791
+D2	p3_wgs	p3	real_reference		HGSOC/configs/p3_wgs/data_archive/p3/ground_truth/tree.json	7731
+D2	p3_wgs	p3	program_input	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/conipher/conipher_tree_build_only_input.tsv	1639944
+D2	p3_wgs	p3	program_input	fastBE	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/fastBE/fastbe_input_mtx.txt	252
+D2	p3_wgs	p3	program_input	fastBE	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/fastBE/frequency_table.tsv	694
+D2	p3_wgs	p3	study_cluster	orchard	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/orchard/params.json	24965
+D2	p3_wgs	p3	program_input	orchard	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/orchard/ssms.tsv	259022
+D2	p3_wgs	p3	study_cluster	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/pairtree/params.json	24965
+D2	p3_wgs	p3	program_input	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/pairtree/ssms.tsv	259022
+D2	p3_wgs	p3	program_input	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/phyclone_outliers/data.tsv	910039
+D2	p3_wgs	p3	study_cluster	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_inputs/phyclone_outliers/results.tsv	659791
+D2	p3_wgs	p3	archived_output	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/conipher/PREFIX.tree.RDS	694499
+D2	p3_wgs	p3	archived_output	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/conipher/conipher_ID_map.tsv	95740
+D2	p3_wgs	p3	archived_output	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/conipher/edges_file.tsv	48
+D2	p3_wgs	p3	archived_output	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/conipher/exit.status	5
+D2	p3_wgs	p3	archived_output	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/conipher/tree.json	106752
+D2	p3_wgs	p3	archived_output	conipher	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/conipher/treeTable.tsv	1609068
+D2	p3_wgs	p3	archived_output	fastBE	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/fastBE/exit.status	5
+D2	p3_wgs	p3	archived_output	fastBE	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/fastBE/fastbe_tree.txt	43
+D2	p3_wgs	p3	archived_output	fastBE	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/fastBE/tree.json	110344
+D2	p3_wgs	p3	archived_output	orchard	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/orchard/exit.status	5
+D2	p3_wgs	p3	archived_output	orchard	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/orchard/trace.npz	8839
+D2	p3_wgs	p3	archived_output	orchard	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/orchard/tree.json	108084
+D2	p3_wgs	p3	archived_output	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/pairtree/exit.status	5
+D2	p3_wgs	p3	archived_output	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/pairtree/results.html	1715064
+D2	p3_wgs	p3	archived_output	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/pairtree/results.json	2724
+D2	p3_wgs	p3	archived_output	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/pairtree/trace.npz	15378
+D2	p3_wgs	p3	archived_output	pairtree	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/pairtree/tree.json	109437
+D2	p3_wgs	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/phyclone_outliers/exit.status	5
+D2	p3_wgs	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/phyclone_outliers/results.tsv	499418
+D2	p3_wgs	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/phyclone_outliers/topology_report.tsv	812
+D2	p3_wgs	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/phyclone_outliers/tree.json	102951
+D2	p3_wgs	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs/data_archive/p3/program_outputs/phyclone_outliers/tree.nwk	22
+D2	p3_wgs_t	p3	real_reference		HGSOC/configs/p3_wgs_t/data_archive/p3/ground_truth/data.tsv	911627
+D2	p3_wgs_t	p3	real_reference		HGSOC/configs/p3_wgs_t/data_archive/p3/ground_truth/ground_truth_coloured.png	210601
+D2	p3_wgs_t	p3	real_reference		HGSOC/configs/p3_wgs_t/data_archive/p3/ground_truth/results.tsv	662572
+D2	p3_wgs_t	p3	real_reference		HGSOC/configs/p3_wgs_t/data_archive/p3/ground_truth/tree.json	7731
+D2	p3_wgs_t	p3	program_input	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/conipher/conipher_tree_build_only_input.tsv	1650782
+D2	p3_wgs_t	p3	program_input	fastBE	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/fastBE/fastbe_input_mtx.txt	252
+D2	p3_wgs_t	p3	program_input	fastBE	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/fastBE/frequency_table.tsv	790
+D2	p3_wgs_t	p3	study_cluster	orchard	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/orchard/params.json	24965
+D2	p3_wgs_t	p3	program_input	orchard	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/orchard/ssms.tsv	260608
+D2	p3_wgs_t	p3	study_cluster	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/pairtree/params.json	24965
+D2	p3_wgs_t	p3	program_input	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/pairtree/ssms.tsv	260608
+D2	p3_wgs_t	p3	program_input	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/phyclone_outliers/data.tsv	911627
+D2	p3_wgs_t	p3	study_cluster	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_inputs/phyclone_outliers/results.tsv	662572
+D2	p3_wgs_t	p3	archived_output	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/conipher/PREFIX.tree.RDS	752891
+D2	p3_wgs_t	p3	archived_output	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/conipher/conipher_ID_map.tsv	95740
+D2	p3_wgs_t	p3	archived_output	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/conipher/edges_file.tsv	47
+D2	p3_wgs_t	p3	archived_output	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/conipher/exit.status	5
+D2	p3_wgs_t	p3	archived_output	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/conipher/tree.json	106751
+D2	p3_wgs_t	p3	archived_output	conipher	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/conipher/treeTable.tsv	1619843
+D2	p3_wgs_t	p3	archived_output	fastBE	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/fastBE/exit.status	5
+D2	p3_wgs_t	p3	archived_output	fastBE	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/fastBE/fastbe_tree.txt	43
+D2	p3_wgs_t	p3	archived_output	fastBE	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/fastBE/tree.json	110496
+D2	p3_wgs_t	p3	archived_output	orchard	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/orchard/exit.status	5
+D2	p3_wgs_t	p3	archived_output	orchard	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/orchard/trace.npz	9620
+D2	p3_wgs_t	p3	archived_output	orchard	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/orchard/tree.json	107981
+D2	p3_wgs_t	p3	archived_output	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/pairtree/exit.status	5
+D2	p3_wgs_t	p3	archived_output	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/pairtree/results.html	1716864
+D2	p3_wgs_t	p3	archived_output	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/pairtree/results.json	2835
+D2	p3_wgs_t	p3	archived_output	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/pairtree/trace.npz	9058
+D2	p3_wgs_t	p3	archived_output	pairtree	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/pairtree/tree.json	109573
+D2	p3_wgs_t	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/phyclone_outliers/exit.status	5
+D2	p3_wgs_t	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/phyclone_outliers/results.tsv	500636
+D2	p3_wgs_t	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/phyclone_outliers/topology_report.tsv	906
+D2	p3_wgs_t	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/phyclone_outliers/tree.json	103044
+D2	p3_wgs_t	p3	archived_output	phyclone_outliers	HGSOC/configs/p3_wgs_t/data_archive/p3/program_outputs/phyclone_outliers/tree.nwk	23
+D2	p9_wgs	p9	real_reference		HGSOC/configs/p9_wgs/data_archive/p9/ground_truth/data.tsv	784847
+D2	p9_wgs	p9	real_reference		HGSOC/configs/p9_wgs/data_archive/p9/ground_truth/ground_truth_coloured.png	92068
+D2	p9_wgs	p9	real_reference		HGSOC/configs/p9_wgs/data_archive/p9/ground_truth/results.tsv	570783
+D2	p9_wgs	p9	real_reference		HGSOC/configs/p9_wgs/data_archive/p9/ground_truth/tree.json	4634
+D2	p9_wgs	p9	program_input	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/conipher/conipher_tree_build_only_input.tsv	1419934
+D2	p9_wgs	p9	program_input	fastBE	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/fastBE/fastbe_input_mtx.txt	140
+D2	p9_wgs	p9	program_input	fastBE	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/fastBE/frequency_table.tsv	432
+D2	p9_wgs	p9	study_cluster	orchard	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/orchard/params.json	17164
+D2	p9_wgs	p9	program_input	orchard	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/orchard/ssms.tsv	243187
+D2	p9_wgs	p9	study_cluster	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/pairtree/params.json	17164
+D2	p9_wgs	p9	program_input	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/pairtree/ssms.tsv	243187
+D2	p9_wgs	p9	program_input	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/phyclone_outliers/data.tsv	784847
+D2	p9_wgs	p9	study_cluster	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_inputs/phyclone_outliers/results.tsv	570783
+D2	p9_wgs	p9	archived_output	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/conipher/PREFIX.tree.RDS	583596
+D2	p9_wgs	p9	archived_output	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/conipher/conipher_ID_map.tsv	67016
+D2	p9_wgs	p9	archived_output	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/conipher/edges_file.tsv	21
+D2	p9_wgs	p9	archived_output	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/conipher/exit.status	5
+D2	p9_wgs	p9	archived_output	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/conipher/tree.json	74290
+D2	p9_wgs	p9	archived_output	conipher	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/conipher/treeTable.tsv	1394229
+D2	p9_wgs	p9	archived_output	fastBE	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/fastBE/exit.status	5
+D2	p9_wgs	p9	archived_output	fastBE	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/fastBE/fastbe_tree.txt	18
+D2	p9_wgs	p9	archived_output	fastBE	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/fastBE/tree.json	76003
+D2	p9_wgs	p9	archived_output	orchard	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/orchard/exit.status	5
+D2	p9_wgs	p9	archived_output	orchard	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/orchard/trace.npz	4665
+D2	p9_wgs	p9	archived_output	orchard	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/orchard/tree.json	74803
+D2	p9_wgs	p9	archived_output	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/pairtree/exit.status	5
+D2	p9_wgs	p9	archived_output	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/pairtree/results.html	1387653
+D2	p9_wgs	p9	archived_output	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/pairtree/results.json	1771
+D2	p9_wgs	p9	archived_output	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/pairtree/trace.npz	4297
+D2	p9_wgs	p9	archived_output	pairtree	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/pairtree/tree.json	75510
+D2	p9_wgs	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/phyclone_outliers/exit.status	5
+D2	p9_wgs	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/phyclone_outliers/results.tsv	430860
+D2	p9_wgs	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/phyclone_outliers/topology_report.tsv	229
+D2	p9_wgs	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/phyclone_outliers/tree.json	75226
+D2	p9_wgs	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs/data_archive/p9/program_outputs/phyclone_outliers/tree.nwk	14
+D2	p9_wgs_t	p9	real_reference		HGSOC/configs/p9_wgs_t/data_archive/p9/ground_truth/data.tsv	786459
+D2	p9_wgs_t	p9	real_reference		HGSOC/configs/p9_wgs_t/data_archive/p9/ground_truth/ground_truth_coloured.png	92068
+D2	p9_wgs_t	p9	real_reference		HGSOC/configs/p9_wgs_t/data_archive/p9/ground_truth/results.tsv	572963
+D2	p9_wgs_t	p9	real_reference		HGSOC/configs/p9_wgs_t/data_archive/p9/ground_truth/tree.json	4634
+D2	p9_wgs_t	p9	program_input	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/conipher/conipher_tree_build_only_input.tsv	1428981
+D2	p9_wgs_t	p9	program_input	fastBE	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/fastBE/fastbe_input_mtx.txt	140
+D2	p9_wgs_t	p9	program_input	fastBE	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/fastBE/frequency_table.tsv	433
+D2	p9_wgs_t	p9	study_cluster	orchard	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/orchard/params.json	17164
+D2	p9_wgs_t	p9	program_input	orchard	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/orchard/ssms.tsv	244808
+D2	p9_wgs_t	p9	study_cluster	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/pairtree/params.json	17164
+D2	p9_wgs_t	p9	program_input	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/pairtree/ssms.tsv	244808
+D2	p9_wgs_t	p9	program_input	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/phyclone_outliers/data.tsv	786459
+D2	p9_wgs_t	p9	study_cluster	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_inputs/phyclone_outliers/results.tsv	572963
+D2	p9_wgs_t	p9	archived_output	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/conipher/PREFIX.tree.RDS	641697
+D2	p9_wgs_t	p9	archived_output	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/conipher/conipher_ID_map.tsv	67016
+D2	p9_wgs_t	p9	archived_output	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/conipher/edges_file.tsv	21
+D2	p9_wgs_t	p9	archived_output	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/conipher/exit.status	5
+D2	p9_wgs_t	p9	archived_output	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/conipher/tree.json	74290
+D2	p9_wgs_t	p9	archived_output	conipher	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/conipher/treeTable.tsv	1403150
+D2	p9_wgs_t	p9	archived_output	fastBE	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/fastBE/exit.status	5
+D2	p9_wgs_t	p9	archived_output	fastBE	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/fastBE/fastbe_tree.txt	18
+D2	p9_wgs_t	p9	archived_output	fastBE	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/fastBE/tree.json	76015
+D2	p9_wgs_t	p9	archived_output	orchard	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/orchard/exit.status	5
+D2	p9_wgs_t	p9	archived_output	orchard	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/orchard/trace.npz	5145
+D2	p9_wgs_t	p9	archived_output	orchard	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/orchard/tree.json	74945
+D2	p9_wgs_t	p9	archived_output	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/pairtree/exit.status	5
+D2	p9_wgs_t	p9	archived_output	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/pairtree/results.html	1389336
+D2	p9_wgs_t	p9	archived_output	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/pairtree/results.json	1803
+D2	p9_wgs_t	p9	archived_output	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/pairtree/trace.npz	4460
+D2	p9_wgs_t	p9	archived_output	pairtree	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/pairtree/tree.json	75590
+D2	p9_wgs_t	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/phyclone_outliers/exit.status	5
+D2	p9_wgs_t	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/phyclone_outliers/results.tsv	431081
+D2	p9_wgs_t	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/phyclone_outliers/topology_report.tsv	161
+D2	p9_wgs_t	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/phyclone_outliers/tree.json	75240
+D2	p9_wgs_t	p9	archived_output	phyclone_outliers	HGSOC/configs/p9_wgs_t/data_archive/p9/program_outputs/phyclone_outliers/tree.nwk	14

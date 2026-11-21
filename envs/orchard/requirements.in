@@ -1,0 +1,11 @@
+# From orchard requirements.txt (unpinned upstream; versions fixed in lock/requirements.txt)
+future
+numpy
+pandas
+scikit-learn
+scipy
+tqdm
+omicsdata
+matplotlib
+pyvis
+seaborn

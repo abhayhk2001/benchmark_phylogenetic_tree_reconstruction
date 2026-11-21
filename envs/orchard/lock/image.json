@@ -1,0 +1,14 @@
+{
+  "tag": "bench/orchard:latest",
+  "image_id": "sha256:6d0455a2b08cfa93b7ec0c32cba07913fc271aea6e8a6c04f25a19941af981e0",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:46:59.928219966Z",
+  "size_bytes": 304059260,
+  "labels": {
+    "bench.redistributable": "true",
+    "bench.tool": "orchard",
+    "org.opencontainers.image.revision": "5d19f32cc858ee12db1eaa5393bb8a43ff1e0e4e",
+    "org.opencontainers.image.source": "https://github.com/morrislab/orchard"
+  },
+  "base": "python:3.10-slim-bookworm@sha256:5be5aaecb962a41567bc8041f1e9e3432cb085b037fe057f9a562630b2e4b370"
+}

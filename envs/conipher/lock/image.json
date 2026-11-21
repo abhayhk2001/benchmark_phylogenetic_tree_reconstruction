@@ -1,0 +1,20 @@
+{
+  "tag": "bench/conipher:latest",
+  "image_id": "sha256:98f44ed997ed27873f9937ecfff7fe87509571622e7a2520c75b2e36b30e250c",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:38:35.174970677Z",
+  "size_bytes": 792808138,
+  "labels": {
+    "bench.redistributable": "true",
+    "bench.tool": "conipher",
+    "org.opencontainers.image.created": "2024-09-23T16:05:37.063Z",
+    "org.opencontainers.image.description": "Rapid builds of small Conda-based containers using micromamba.",
+    "org.opencontainers.image.licenses": "Apache-2.0",
+    "org.opencontainers.image.revision": "192a29c4ab078223b91aae5baf67752b2e6ea5db",
+    "org.opencontainers.image.source": "https://github.com/McGranahanLab/CONIPHER",
+    "org.opencontainers.image.title": "micromamba-docker",
+    "org.opencontainers.image.url": "https://github.com/mamba-org/micromamba-docker",
+    "org.opencontainers.image.version": "latest"
+  },
+  "base": "mambaorg/micromamba:1.5.10-bookworm-slim@sha256:e3797091302382ea841498bc93a7b0a50f7c1448333d5e946d2d1608d0c5f43d"
+}

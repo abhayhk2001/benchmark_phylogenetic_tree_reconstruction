@@ -1,0 +1,8 @@
+# From pairtree requirements.txt (pinned upstream) + plot_requirements.txt
+numpy==1.26.4
+scipy==1.11.4
+scikit-learn
+tqdm
+numba==0.59
+colorlover
+plotly

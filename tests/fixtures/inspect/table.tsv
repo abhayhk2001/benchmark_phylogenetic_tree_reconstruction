@@ -1,0 +1,4 @@
+patient	region	var_count	depth	purity
+P1	R1	10	100	0.5
+P1	R2	0	80	0.4
+P2	R1	25	60	0.9

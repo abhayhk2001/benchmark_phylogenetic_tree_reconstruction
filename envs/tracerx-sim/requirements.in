@@ -1,0 +1,6 @@
+# TRACERx simulation tool (README: Python 3.9.5, numpy, pandas, scipy, python-graphviz, ipython)
+numpy<2
+pandas<2.3
+scipy
+graphviz
+ipython

@@ -1,0 +1,12 @@
+click==8.5.1
+h5py==3.16.0
+llvmlite==0.50.0
+numba==0.68.1
+numpy==2.5.5
+pandas==3.1.1
+pip==25.0.1
+PyClone-VI @ https://github.com/Roth-Lab/pyclone-vi/archive/07306831a9a48275ccfe43fe42bbe18d7370bc72.tar.gz#sha256=95955788182c3153be217e7996c9eeee684f9080b51001496aa92eeeb6b9528a
+python-dateutil==4.0.0
+scipy==1.18.1
+threadpoolctl==3.8.0
+tzdata==2026.6

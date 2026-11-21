@@ -1,0 +1,8 @@
+# Downloaded/extracted datasets (TRACERx421 is academic-use only: never commit)
+/data/
+# Execution outputs
+/runs/
+# Upstream source checkouts used for building images
+/envs/src/
+__pycache__/
+*.pyc

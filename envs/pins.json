@@ -1,0 +1,26 @@
+{
+  "_comment": "Single source of truth for upstream sources. scripts/fetch_sources.sh clones these into envs/src/; scripts/build_images.sh passes them as build args.",
+  "sources": {
+    "pairtree": {"repo": "https://github.com/morrislab/pairtree", "commit": "13e33dd5e100f515dc411d6251c10c2aa4844da7", "describe": "v1.0.1-5-g13e33dd", "licence": "MIT", "redistributable": true},
+    "projectppm": {"repo": "https://github.com/ethanumn/projectppm", "commit": "8f2882a41ba34642aadbfc473d9ae5d61e517ef3", "describe": "HEAD 2026-11-20", "licence": "see repository", "redistributable": true},
+    "CONIPHER": {"repo": "https://github.com/McGranahanLab/CONIPHER", "commit": "192a29c4ab078223b91aae5baf67752b2e6ea5db", "describe": "v2.2.0-5-g192a29c", "licence": "BSD-3-Clause", "redistributable": true},
+    "PhyClone": {"repo": "https://github.com/Roth-Lab/PhyClone", "commit": "27383246c1aff7b1d62c02662017bd61bfdfbc33", "describe": "0.8.0", "licence": "GPL-3.0", "redistributable": true},
+    "fastBE": {"repo": "https://github.com/raphael-group/fastBE", "commit": "c4613f0466b14e4e6626d8a0417285438a3c5d52", "describe": "v1.1.0-5-gc4613f0", "licence": "NOT STATED - confirm before redistribution", "redistributable": false},
+    "orchard": {"repo": "https://github.com/morrislab/orchard", "commit": "5d19f32cc858ee12db1eaa5393bb8a43ff1e0e4e", "describe": "HEAD 2025-01-28", "licence": "MIT", "redistributable": true},
+    "pyclone-vi": {"repo": "https://github.com/Roth-Lab/pyclone-vi", "commit": "07306831a9a48275ccfe43fe42bbe18d7370bc72", "describe": "0.2.0", "licence": "GPL-3.0", "redistributable": true},
+    "pearsim": {"repo": "https://github.com/morrislab/pearsim", "commit": "f22db4856d85017cf4ce0c0116645d5378568a52", "describe": "HEAD 2021-04-28", "licence": "NO LICENCE FILE - confirm before redistribution", "redistributable": false},
+    "pairtree-experiments": {"repo": "https://github.com/morrislab/pairtree-experiments", "commit": "bd0442650473e51a5c9a6fd295df7887f0ba9665", "describe": "HEAD 2020-12-17", "licence": "see repository", "redistributable": true},
+    "TRACERx_simulation_tool": {"repo": "https://github.com/zaccaria-lab/TRACERx_simulation_tool", "commit": "facd2d707db9f24d4e137e4102d675daec6334d9", "describe": "HEAD 2025-04-03", "licence": "BSD-3-Clause", "redistributable": true}
+  },
+  "images": {
+    "inspect":     {"sources": [], "redistributable": true},
+    "pairtree":    {"sources": ["pairtree", "projectppm"], "redistributable": true},
+    "conipher":    {"sources": ["CONIPHER"], "redistributable": true},
+    "phyclone":    {"sources": ["PhyClone"], "redistributable": true},
+    "fastbe":      {"sources": ["fastBE"], "redistributable": false},
+    "orchard":     {"sources": ["orchard", "projectppm"], "redistributable": true},
+    "pyclone-vi":  {"sources": ["pyclone-vi"], "redistributable": true},
+    "pearsim":     {"sources": ["pearsim", "pairtree", "pairtree-experiments"], "redistributable": false},
+    "tracerx-sim": {"sources": ["TRACERx_simulation_tool"], "redistributable": true}
+  }
+}

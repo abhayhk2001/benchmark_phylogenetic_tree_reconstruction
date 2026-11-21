@@ -1,0 +1,3 @@
+# Inspection environment: tabular/JSON/parquet readers (R side: fst, data.table, jsonlite)
+pandas
+pyarrow

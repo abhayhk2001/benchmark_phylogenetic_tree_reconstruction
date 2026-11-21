@@ -1,0 +1,22 @@
+{
+  "tag": "bench/inspect:latest",
+  "image_id": "sha256:df73816d72e7ea2a9ab6645f4d8e678412fc12ebd23865af1e9ef29f4ce2879f",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:33:05.321121552Z",
+  "size_bytes": 500688594,
+  "labels": {
+    "bench.redistributable": "true",
+    "bench.tool": "inspect",
+    "org.opencontainers.image.authors": "Carl Boettiger <cboettig@ropensci.org>",
+    "org.opencontainers.image.base.name": "docker.io/library/ubuntu:noble",
+    "org.opencontainers.image.description": "Reproducible builds to fixed version of R",
+    "org.opencontainers.image.licenses": "GPL-2.0-or-later",
+    "org.opencontainers.image.ref.name": "ubuntu",
+    "org.opencontainers.image.revision": "26ca778d654c29084430c17996f177694e5ff50d",
+    "org.opencontainers.image.source": "https://github.com/rocker-org/rocker-versioned2",
+    "org.opencontainers.image.title": "rocker/r-ver",
+    "org.opencontainers.image.vendor": "Rocker Project",
+    "org.opencontainers.image.version": "R-4.4.2"
+  },
+  "base": "rocker/r-ver:4.4.2@sha256:df26749182af64d5263bf64149d51a427b476ed28c4e046997143be3f97fdd7c"
+}

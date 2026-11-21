@@ -1,0 +1,14 @@
+{
+  "tag": "bench/tracerx-sim:latest",
+  "image_id": "sha256:133e9f14d5a211d876451b17092e0cdcfbfd32a60b89716cead94e73d60303ef",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:57:11.86023818Z",
+  "size_bytes": 197726963,
+  "labels": {
+    "bench.redistributable": "true",
+    "bench.tool": "tracerx-sim",
+    "org.opencontainers.image.revision": "facd2d707db9f24d4e137e4102d675daec6334d9",
+    "org.opencontainers.image.source": "https://github.com/zaccaria-lab/TRACERx_simulation_tool"
+  },
+  "base": "python:3.9-slim-bookworm@sha256:a02e9c5406c416c504d6c9a1a306ff4080c3173f1008d192f953bd20382a2d5c"
+}

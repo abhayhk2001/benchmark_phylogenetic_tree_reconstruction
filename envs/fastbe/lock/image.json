@@ -1,0 +1,14 @@
+{
+  "tag": "bench/fastbe:latest",
+  "image_id": "sha256:577b76cedbe333b1478720a8d6b9c4fcfd7b997f79b58bcee87fbb646784a354",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:44:23.172899671Z",
+  "size_bytes": 28631705,
+  "labels": {
+    "bench.redistributable": "false",
+    "bench.tool": "fastbe",
+    "org.opencontainers.image.revision": "c4613f0466b14e4e6626d8a0417285438a3c5d52",
+    "org.opencontainers.image.source": "https://github.com/raphael-group/fastBE"
+  },
+  "base": "debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc"
+}

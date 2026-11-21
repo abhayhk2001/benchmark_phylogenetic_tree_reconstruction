@@ -1,0 +1,14 @@
+{
+  "tag": "bench/pairtree:latest",
+  "image_id": "sha256:476cd2cf2c7676d57d26c3ab15ecf219b9839ccb666dc3e8104eb28bea171874",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:34:43.404292208Z",
+  "size_bytes": 299260764,
+  "labels": {
+    "bench.redistributable": "true",
+    "bench.tool": "pairtree",
+    "org.opencontainers.image.revision": "13e33dd5e100f515dc411d6251c10c2aa4844da7",
+    "org.opencontainers.image.source": "https://github.com/morrislab/pairtree"
+  },
+  "base": "python:3.11-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39"
+}

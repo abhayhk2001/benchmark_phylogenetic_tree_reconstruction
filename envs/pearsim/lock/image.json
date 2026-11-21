@@ -1,0 +1,14 @@
+{
+  "tag": "bench/pearsim:latest",
+  "image_id": "sha256:1021c85a616cabaad604f1b7006cd3b728885b855d1b0b3eebfc4bdaf1fdfa04",
+  "architecture": "amd64",
+  "created": "2026-11-20T21:51:13.119266597Z",
+  "size_bytes": 692180951,
+  "labels": {
+    "bench.redistributable": "false",
+    "bench.tool": "pearsim",
+    "org.opencontainers.image.revision": "f22db4856d85017cf4ce0c0116645d5378568a52",
+    "org.opencontainers.image.source": "https://github.com/morrislab/pearsim"
+  },
+  "base": "python:3.8-slim-bookworm@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f"
+}

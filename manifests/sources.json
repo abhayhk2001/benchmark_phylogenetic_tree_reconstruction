@@ -1,0 +1,290 @@
+{
+  "schema_version": 1,
+  "generated": "2026-11-20",
+  "sources": {
+    "zenodo-15065504": {
+      "record_id": "15065504",
+      "concept_id": "13240565",
+      "version": "v3 (2025-03-21; v1=13240566, v2=14238235)",
+      "doi": "10.5281/zenodo.15065504",
+      "licence": "CC-BY-4.0",
+      "usage": "Redistributable with attribution",
+      "citation": "Gillis S, Roth A et al. PhyClone benchmarking datasets. Zenodo (2025). Bioinformatics 41(7):btaf344"
+    },
+    "zenodo-7822002": {
+      "record_id": "7822002",
+      "concept_id": "7018496",
+      "version": "2023-04 record 7822002",
+      "doi": "10.5281/zenodo.7822002",
+      "licence": "Custom: academic-use only",
+      "usage": "Academic use only; do not redistribute data or derived tables",
+      "citation": "Frankell AM et al. The evolution of lung cancer and its impact on subclonal selection in TRACERx. Nature 616:525-533 (2023)"
+    },
+    "zenodo-7683605": {
+      "record_id": "7683605",
+      "concept_id": "7543310",
+      "version": "record 7683605",
+      "doi": "10.5281/zenodo.7683605",
+      "licence": "Custom: academic-use only",
+      "usage": "Academic use only; do not redistribute data or derived tables",
+      "citation": "Frankell AM et al. Nature 616:525-533 (2023); companion TRACERx421 tables"
+    }
+  },
+  "assets": [
+    {
+      "id": "d1:README.md",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "README.md",
+      "url": "https://zenodo.org/records/15065504/files/README.md?download=1",
+      "size": 8856,
+      "checksum": {
+        "md5": "c9aec773f667d65f32ca00ce447f9cf0"
+      },
+      "role": "documentation",
+      "status": "selected",
+      "local_path": "data/raw/D1/README.md",
+      "extract": false
+    },
+    {
+      "id": "d1:Pairtree.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "Pairtree.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/Pairtree.tar.gz?download=1",
+      "size": 2077035964,
+      "checksum": {
+        "md5": "abe65302e6eef5ae445f0846ac859ccd"
+      },
+      "role": "primary-family:pearsim",
+      "status": "selected",
+      "local_path": "data/raw/D1/Pairtree.tar.gz",
+      "extract": true
+    },
+    {
+      "id": "d1:CONIPHER_No-Noise.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "CONIPHER_No-Noise.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/CONIPHER_No-Noise.tar.gz?download=1",
+      "size": 104149016,
+      "checksum": {
+        "md5": "47bd4bf4c93573c1c9fe41e73a58d129"
+      },
+      "role": "primary-family:conipher-clean",
+      "status": "selected",
+      "local_path": "data/raw/D1/CONIPHER_No-Noise.tar.gz",
+      "extract": true
+    },
+    {
+      "id": "d1:CONIPHER_Noise.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "CONIPHER_Noise.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/CONIPHER_Noise.tar.gz?download=1",
+      "size": 110208688,
+      "checksum": {
+        "md5": "13600d354ab6befafdb26d96f12d1070"
+      },
+      "role": "primary-family:conipher-noise",
+      "status": "selected",
+      "local_path": "data/raw/D1/CONIPHER_Noise.tar.gz",
+      "extract": true
+    },
+    {
+      "id": "d1:Copy_Number_Error.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "Copy_Number_Error.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/Copy_Number_Error.tar.gz?download=1",
+      "size": 396822071,
+      "checksum": {
+        "md5": "4b9164c2a9a3188c28e4d8e8796ec929"
+      },
+      "role": "robustness:copy-number-error",
+      "status": "selected",
+      "local_path": "data/raw/D1/Copy_Number_Error.tar.gz",
+      "extract": true
+    },
+    {
+      "id": "d1:FS-CRP_Loss.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "FS-CRP_Loss.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/FS-CRP_Loss.tar.gz?download=1",
+      "size": 68935164,
+      "checksum": {
+        "md5": "096563fc334a7f729a4409596459fbb1"
+      },
+      "role": "robustness:mutation-loss (PhyClone-originated generator)",
+      "status": "selected",
+      "local_path": "data/raw/D1/FS-CRP_Loss.tar.gz",
+      "extract": true
+    },
+    {
+      "id": "d2:HGSOC.tar.gz",
+      "collection": "D2",
+      "source": "zenodo-15065504",
+      "filename": "HGSOC.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/HGSOC.tar.gz?download=1",
+      "size": 13783530,
+      "checksum": {
+        "md5": "58cc161a78533dfb6e7d399424c24911"
+      },
+      "role": "real-data:hgsoc",
+      "status": "selected",
+      "local_path": "data/raw/D2/HGSOC.tar.gz",
+      "extract": true
+    },
+    {
+      "id": "d1:TSSB_High.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "TSSB_High.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/TSSB_High.tar.gz?download=1",
+      "size": 1872187750,
+      "checksum": {
+        "md5": "74d671c7bc0d216f333c75dd143565cf"
+      },
+      "role": "excluded:protocol-section-8",
+      "status": "excluded",
+      "local_path": "data/raw/D1/TSSB_High.tar.gz",
+      "extract": false
+    },
+    {
+      "id": "d1:TSSB_Low.tar.gz",
+      "collection": "D1",
+      "source": "zenodo-15065504",
+      "filename": "TSSB_Low.tar.gz",
+      "url": "https://zenodo.org/records/15065504/files/TSSB_Low.tar.gz?download=1",
+      "size": 1444249353,
+      "checksum": {
+        "md5": "83451ff7b945fa1b6eb7c77098aa6bf6"
+      },
+      "role": "excluded:protocol-section-8",
+      "status": "excluded",
+      "local_path": "data/raw/D1/TSSB_Low.tar.gz",
+      "extract": false
+    },
+    {
+      "id": "d3:figurecode.zip",
+      "collection": "D3",
+      "source": "zenodo-7822002",
+      "filename": "figurecode.zip",
+      "url": "https://zenodo.org/records/7822002/files/figurecode.zip?download=1",
+      "size": 178354403,
+      "checksum": {
+        "md5": "99003fc5e2c4d2c83232efd44d2fe51f"
+      },
+      "role": "code-and-tables",
+      "status": "selected",
+      "local_path": "data/raw/D3/figurecode.zip",
+      "extract": true
+    },
+    {
+      "id": "d3:20221123_TRACERx421_mutation_table_region.fst",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "20221123_TRACERx421_mutation_table_region.fst",
+      "url": "https://zenodo.org/records/7683605/files/20221123_TRACERx421_mutation_table_region.fst?download=1",
+      "size": 78242614,
+      "checksum": {
+        "md5": "deb4c4c69b9546d9a3e451ee9a7058c4"
+      },
+      "role": "observation:region-mutation-counts",
+      "status": "selected",
+      "local_path": "data/raw/D3/20221123_TRACERx421_mutation_table_region.fst",
+      "extract": false
+    },
+    {
+      "id": "d3:20221109_TRACERx421_scna_table.fst",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "20221109_TRACERx421_scna_table.fst",
+      "url": "https://zenodo.org/records/7683605/files/20221109_TRACERx421_scna_table.fst?download=1",
+      "size": 18129616,
+      "checksum": {
+        "md5": "712384a0eeec9dd7871240b9f39d3af6"
+      },
+      "role": "observation:scna",
+      "status": "selected",
+      "local_path": "data/raw/D3/20221109_TRACERx421_scna_table.fst",
+      "extract": false
+    },
+    {
+      "id": "d3:20221109_TRACERx421_phylogenetic_trees.rds",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "20221109_TRACERx421_phylogenetic_trees.rds",
+      "url": "https://zenodo.org/records/7683605/files/20221109_TRACERx421_phylogenetic_trees.rds?download=1",
+      "size": 39375514,
+      "checksum": {
+        "md5": "a2f107ad1b13222528470d03105f065e"
+      },
+      "role": "reference:published-conipher-trees",
+      "status": "selected",
+      "local_path": "data/raw/D3/20221109_TRACERx421_phylogenetic_trees.rds",
+      "extract": false
+    },
+    {
+      "id": "d3:20221109_TRACERx421_all_patient_df.rds",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "20221109_TRACERx421_all_patient_df.rds",
+      "url": "https://zenodo.org/records/7683605/files/20221109_TRACERx421_all_patient_df.rds?download=1",
+      "size": 17067,
+      "checksum": {
+        "md5": "87797db72338cfe553e987dfb4976b80"
+      },
+      "role": "metadata:patient",
+      "status": "selected",
+      "local_path": "data/raw/D3/20221109_TRACERx421_all_patient_df.rds",
+      "extract": false
+    },
+    {
+      "id": "d3:20221109_TRACERx421_all_tumour_df.rds",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "20221109_TRACERx421_all_tumour_df.rds",
+      "url": "https://zenodo.org/records/7683605/files/20221109_TRACERx421_all_tumour_df.rds?download=1",
+      "size": 9821,
+      "checksum": {
+        "md5": "2425b74123b4a48b57c787601c7e7b24"
+      },
+      "role": "metadata:tumour",
+      "status": "selected",
+      "local_path": "data/raw/D3/20221109_TRACERx421_all_tumour_df.rds",
+      "extract": false
+    },
+    {
+      "id": "d3:20221109_TRACERx421_mutation_table.fst",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "20221109_TRACERx421_mutation_table.fst",
+      "url": "https://zenodo.org/records/7683605/files/20221109_TRACERx421_mutation_table.fst?download=1",
+      "size": 82765182,
+      "checksum": {
+        "md5": "cb802b2038057b2e3a97d47a85cc6585"
+      },
+      "role": "observation:tumour-mutation-table (cross-check)",
+      "status": "selected",
+      "local_path": "data/raw/D3/20221109_TRACERx421_mutation_table.fst",
+      "extract": false
+    },
+    {
+      "id": "d3:2022-10-14_clinicohistopathological_data.fst",
+      "collection": "D3",
+      "source": "zenodo-7683605",
+      "filename": "2022-10-14_clinicohistopathological_data.fst",
+      "url": "https://zenodo.org/records/7683605/files/2022-10-14_clinicohistopathological_data.fst?download=1",
+      "size": 25561,
+      "checksum": {
+        "md5": "9a4bef2fc2542a5433090a1b1c28b351"
+      },
+      "role": "metadata:clinical",
+      "status": "selected",
+      "local_path": "data/raw/D3/2022-10-14_clinicohistopathological_data.fst",
+      "extract": false
+    }
+  ]
+}
