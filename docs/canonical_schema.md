@@ -35,13 +35,39 @@ samples, upstream canonical hashes, clustering settings, execution record, and
 cluster-prevalence source. Missing-sample and major-CN-zero exclusions occur before
 clustering, are retained in `exclusions.json`, and remain in the universe.
 
+Observation-derived frequency inputs are a separate hashed artifact under
+`data/derived/<panel-id>/frequency-inputs/`, prepared with
+`python3 -I scripts/derived_inputs.py --case PANEL_ID`. `frequencies.tsv` records
+each mutation/sample's unrounded, unclipped `mut_copy = (alt_counts / depth) *
+(purity * (major_cn + minor_cn) + (1 - purity) * normal_cn) / purity` and
+`ccf_obs = ccf_phylo = min(1, mut_copy)`. The declared assumption is one mutant
+copy per affected cancer cell; multiplicity is not inferred. Zero alternate reads
+with positive depth give exactly zero. Values above one are clipped only for CCF,
+and `artifact.json` reports the clipped observation count for the case.
+
+Missing observations, zero depth, missing purity, unsupported/missing/fractional CN,
+and zero tumour total CN produce null estimates with reasons `missing_sample`,
+`zero_depth`, `missing_purity`, `unsupported_cn`, and `zero_total_cn`, respectively.
+The CONIPHER exporter combines these with common pre-run exclusions at mutation
+level across selected samples; the fixed universe remains unchanged. Invalid
+counts or purity fail validation. The artifact hashes `frequencies.tsv` and the
+explicit observation-only estimator input projection; neither evaluation records
+nor archived `MUT_COPY`/CCF columns are read. Repeated inputs produce identical
+bytes, and changed artifacts are retained rather than overwritten. Canonical
+records and the existing PhyClone and clusterer exports are unchanged. The same
+pure estimator can be rerun on count-bootstrap observations.
+
 Pair tables are TSV (optionally gzip), one row per unordered universe pair sorted
 by permanent IDs. Columns `a_ancestor_b`, `b_ancestor_a`, `same_clone`, and
 `separate_branches` plus `unresolved` sum to one. Unresolved mass is also split into
 `unresolved_excluded`, `unresolved_lost_or_outlier`, `unresolved_run_failed`; the
 semicolon-separated `unresolved_reason` names positive components. Rows identify
-run, preprocessing mode, MAP/consensus/native-support identity, sample-count
-denominator, and unconditional normalization. `cluster_forced` marks pairs supplied
+run, preprocessing mode, representative/native-support identity, denominator,
+and normalization label. The default `unconditional_sample_counts` preserves
+existing PhyClone rows byte-for-byte. CONIPHER's unique alternative set uses
+`unweighted_unique_alternative_tree_fraction`, with one count per distinct tree
+and the number of unique alternatives as denominator; it is not posterior support.
+`cluster_forced` marks pairs supplied
 in one indivisible input cluster. Summaries report resolved coverage over all pairs,
 and separately over cluster-forced and inferred pairs. No biological state is
 assigned to the artificial root or clone -1. Missing ensemble mass stays unresolved;

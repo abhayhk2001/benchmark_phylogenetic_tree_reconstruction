@@ -176,10 +176,13 @@ def validate_tree(tree):
     return ancestors
 
 
-def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, denominator=None):
+def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, denominator=None,
+              normalization="unconditional_sample_counts"):
     """Trees have integer sample counts; absent ensemble mass stays unresolved."""
     if mode not in MODES:
         raise ValueError(f"unknown preprocessing mode: {mode}")
+    if not isinstance(normalization, str) or not normalization:
+        raise ValueError("pair-table normalization must be named")
     universe = sorted(universe)
     if len(universe) != len(set(universe)):
         raise ValueError("duplicate mutation in universe")
@@ -227,7 +230,7 @@ def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, de
                 **{f"unresolved_{r}": mass[r] / denominator for r in REASONS},
                 "unresolved_reason": ";".join(r for r in REASONS if mass[r]),
                 "run_id": run_id, "preprocessing_mode": mode, "identity": identity,
-                "denominator": denominator, "normalization": "unconditional_sample_counts"}
+                "denominator": denominator, "normalization": normalization}
         yield {"mutation_a": a, "mutation_b": b, **templates[key],
                "cluster_forced": a in clusters and b in clusters and clusters[a] == clusters[b]}
 

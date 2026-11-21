@@ -3,6 +3,7 @@
 Environments and dataset acquisition for the Stage 1 tumour-phylogeny benchmark
 (`../stage_1_benchmarking_protocol.md`). Completed [OpenSpec change](openspec/changes/archive/2026-11-20-prepare-benchmark-environments-and-data/).
 Active: [PhyClone adapters and pilot change](openspec/changes/validate-phyclone-adapters-and-pilot/).
+Also active: [CONIPHER adapters and pilot change](openspec/changes/validate-conipher-adapters-and-pilot/).
 
 ## Layout
 
@@ -69,6 +70,34 @@ for adapter correctness. Only native x86-64 Linux evidence can establish pilot
 capacity or inference stability. Full-benchmark B = 100 and 20–30 tumours per cell
 remain provisional pending comparator pilots. Reports are aggregate summaries;
 canonical cases, clustering artifacts, and relationship tables stay in ignored paths.
+
+## CONIPHER validation and pilot
+
+The [CONIPHER panel](manifests/conipher_panel.json) hashes the frozen PhyClone
+selections and bundle-1 partitions. Its tree-building inputs use the shared
+observation-only, one-mutant-copy estimator documented in the
+[canonical schema](docs/canonical_schema.md). Native default trees and unique
+alternative-tree fractions have distinct labels; see the
+[source contract](docs/conipher_output_semantics.md).
+
+```sh
+python3 -I scripts/conipher_panel.py check
+python3 -I scripts/conipher_crosscheck.py
+python3 -I scripts/run_conipher.py example-parity
+python3 -I scripts/conipher_checks.py
+python3 -I scripts/run_conipher.py validation
+python3 -I scripts/run_conipher.py pilot  # requires native x86-64 Linux
+python3 -I scripts/conipher_reports.py
+openspec validate validate-conipher-adapters-and-pilot --strict
+```
+
+The [adapter report](reports/conipher_adapter_validation.md) accounts for all 26
+declared case/mode outcomes, including retained failures. The
+[pilot report](reports/conipher_pilot.md) keeps native timing and settings gates
+open until the 21 native inference/extraction pairs and stability assessment are
+complete. Emulated results establish correctness only. Seed variation,
+alternative-tree support and future count-bootstrap stability are separate
+quantities. Neither active adapter change is archived by this workflow.
 
 ## Restrictions
 
