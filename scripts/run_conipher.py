@@ -286,10 +286,16 @@ def native_host():
 def main(argv=None):
     import conipher_panel
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("phase", choices=("example-parity", "validation", "pilot"))
+    parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
     args = parser.parse_args(argv)
+    if args.phase == "amendment":
+        import amendments_panel
+        selection = [value for case in (args.case or []) for value in ("--case", case)]
+        if args.mode:
+            selection += ["--mode", args.mode]
+        return amendments_panel.main(["run", "--tool", "conipher", *selection])
     panel = json.loads((ROOT / "manifests/conipher_panel.json").read_text())
     conipher_panel.check(panel, ROOT)
     if args.phase == "example-parity":

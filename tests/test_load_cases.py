@@ -86,6 +86,20 @@ class LoadCasesTests(unittest.TestCase):
         after = canonical.input_bytes(*load_cases.load_entry(entry, self.root)[:2])
         self.assertEqual(before, after)
 
+    def test_amendment_identity_provenance_names_its_actual_selection_manifest(self):
+        entry = self.pearsim()
+        original = load_cases.load_entry(entry, self.root)
+        entry["role"] = "qualification-amendment"
+        amended = load_cases.load_entry(entry, self.root)
+        generic_fields = {"dataset", "case_id", "patient_id", "tumour_id", "mutation_id", "status", "eligibility_reasons"}
+        for field in generic_fields:
+            self.assertEqual(original[0]["field_provenance"][field]["source"], "manifests/phyclone_panel.json")
+            self.assertEqual(amended[0]["field_provenance"][field]["source"], "manifests/qualification_amendments.json")
+        self.assertEqual(original[1:], amended[1:])
+        self.assertEqual(canonical.input_bytes(*original[:2]), canonical.input_bytes(*amended[:2]))
+        for field in set(original[0]["field_provenance"]) - generic_fields:
+            self.assertEqual(original[0]["field_provenance"][field], amended[0]["field_provenance"][field])
+
     def conipher(self, *, d2=False):
         entry = self.entry("p2_wgs" if d2 else "CONIPHER_No-Noise", ["a", "b"], collection="D2" if d2 else "D1")
         if d2:

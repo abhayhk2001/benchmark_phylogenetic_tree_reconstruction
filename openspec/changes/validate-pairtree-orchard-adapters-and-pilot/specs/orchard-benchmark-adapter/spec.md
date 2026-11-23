@@ -48,7 +48,7 @@ Every unsuccessful Orchard case SHALL be classified as unsupported input, prepro
 - **THEN** the prior run is not reused
 
 ### Requirement: Orchard maximum-likelihood representative
-The adapter SHALL choose as the representative the returned tree with the maximum log-likelihood, computed explicitly and never taken from an array position. Ties are broken by the native parsimony order, and the tie is recorded.
+The adapter SHALL choose as the representative the returned tree with the maximum log-likelihood, computed explicitly and never taken from an array position. Ties preserve native output order, and the tie is recorded. The pinned source computes parsimony scores but does not use them to sort.
 
 #### Scenario: Best tree not first
 - **WHEN** a fixture places the maximum-log-likelihood tree at a non-zero index
@@ -56,7 +56,7 @@ The adapter SHALL choose as the representative the returned tree with the maximu
 
 #### Scenario: Tied log-likelihood
 - **WHEN** two trees share the maximum log-likelihood
-- **THEN** the tree that comes first in native parsimony order is chosen, and the execution summary records the tie
+- **THEN** the tree that comes first in native output order is chosen, and the execution summary records the tie
 
 ### Requirement: Orchard approximate candidate support
 The adapter SHALL export a separately labelled support table that weights each unique returned candidate by its native `prob`. The rows carry the normalization `orchard_approximate_candidate_support`. This support SHALL NOT be described as a posterior or as an enumeration of all plausible histories.

@@ -76,6 +76,14 @@ def main():
         blockers.append("Re-measure example and pilot timings on the native x86-64 Linux benchmark host.")
     lines.append("")
 
+    requests = (load(ROOT / "manifests/sources.json") or {}).get("licence_requests", {})
+    lines += ["## Upstream licence confirmation", ""]
+    for tool, request in requests.items():
+        lines.append(f"- **{tool}**: requested {request['request_date']} ({request['timezone']}) via "
+                     f"[{request['channel']}]({request['url']}); {request['status']}. "
+                     "Image and derived artifacts remain local-only pending written confirmation.")
+    lines.append("")
+
     lines += ["## Dataset acquisition", "",
               "| Collection | File | Role | Status | Size (MB) | MD5 verified | Licence / usage |",
               "|---|---|---|---|---|---|---|"]

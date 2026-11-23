@@ -16,7 +16,7 @@ import run_phyclone as runner
 
 def panel_fixture():
     return {"budget": {"validation_cpu_hours": 1, "pilot_cpu_hours": 1,
-                       "validation_safety_limit_seconds": 30, "pilot_safety_limit_seconds": 60, "memory": "6g"},
+                       "validation_safety_limit_seconds": 300, "pilot_safety_limit_seconds": 60, "memory": "6g"},
             "seed_bundles": [{"bundle": 1, "phyclone": 1001}],
             "phyclone_settings": {"density": "beta-binomial", "precision": 400, "error_rate": 0.001,
                 "grid_size": 101, "num_particles": 100, "thin": 1, "proposal": "semi-adapted",
@@ -71,7 +71,7 @@ class RunnerTests(unittest.TestCase):
         digests = runner.checksum_tree(inputs)
         record = {"run_id": run_id, "command": command or ["phyclone", "run"], "seed": 1001,
                   "settings": settings or {"phase": "validation"}, "tool_commit": runner.native.PINNED_COMMIT,
-                  "limits": {"cpus": "4", "memory": "6g", "timeout_seconds": 30},
+                  "limits": {"cpus": "4", "memory": "6g", "timeout_seconds": 300},
                   "inputs": {"unchanged": True, "checksums_before": digests, "checksums_after": digests,
                              "mounts": {str(p.resolve()): f"/inputs/{p.name}" for p in inputs}},
                   "exit_status": 0, "elapsed_seconds": 1, "emulated": False,
@@ -111,6 +111,29 @@ class RunnerTests(unittest.TestCase):
         with mock.patch.object(runner.subprocess, "run") as launch:
             with self.assertRaisesRegex(runner.CaseFailure, "cannot fund"):
                 runner.execute(self.panel, "validation", "new", [], ["phyclone"], {}, 1, 4)
+            launch.assert_not_called()
+
+    def test_fresh_validation_uses_harmonized_stage_caps(self):
+        with mock.patch.object(runner.subprocess, "run") as launch:
+            for stage, seconds in (("inference", "900"), ("extraction", "300")):
+                with self.assertRaisesRegex(runner.CaseFailure, "wrapper could not start"):
+                    runner.execute(self.panel, "validation", "new-" + stage, [], ["phyclone"], {}, 1, 1, stage=stage)
+                args = launch.call_args.args[0]
+                self.assertEqual(args[args.index("--timeout") + 1], seconds)
+
+    def test_validation_replays_only_frozen_historical_or_current_cap(self):
+        self.panel["budget"]["validation_safety_limit_seconds"] = 300
+        path, record = self.record()
+        with mock.patch.object(runner.subprocess, "run") as launch:
+            for seconds in (300, 900):
+                record["limits"]["timeout_seconds"] = seconds
+                path.write_text(json.dumps(record))
+                runner.execute(self.panel, "validation", record["run_id"], [], record["command"], record["settings"], 1001, 4)
+            self.panel["budget"]["validation_safety_limit_seconds"] = 301
+            record["limits"]["timeout_seconds"] = 301
+            path.write_text(json.dumps(record))
+            with self.assertRaisesRegex(runner.CaseFailure, "unrecognized validation execution cap"):
+                runner.execute(self.panel, "validation", record["run_id"], [], record["command"], record["settings"], 1001, 4)
             launch.assert_not_called()
 
     def test_failure_classes_do_not_turn_missing_inputs_into_relationships(self):

@@ -38,7 +38,7 @@ def tsv(fields, rows):
     return stream.getvalue()
 
 
-def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK"):
+def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK", excluded=None):
     """Build everything in memory so identifier failures cannot leave an input table."""
     c.validate_case(metadata, observations)
     context = metadata["case_id"]
@@ -46,7 +46,8 @@ def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK"):
         raise AdapterError(f"{context}: native case prefix mismatch: {case_code}", "preprocessing_failure")
     samples = metadata["universe"]["samples"]
     sample_codes = {s: f"{case_code}_S{i}" for i, s in enumerate(samples, 1)}
-    dropped = c.exclusions(observations)
+    baseline = c.exclusions(observations) if excluded is None else excluded
+    dropped = {m: {"stage": value["stage"], "reasons": list(value["reasons"])} for m, value in baseline.items()}
     estimates = {}
     for row in observations:
         estimate = derived_inputs.estimate(row)
@@ -87,8 +88,8 @@ def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK"):
         "native_case": case_code, "prefix": prefix, "exported_mutations": len(kept),
         "excluded_mutations": len(dropped), "clipped_observations": sum(e["clipped"] for e in estimates.values()),
         "allele_placeholder": "N (identifier only, only where canonical allele is null)",
-        "exclusion_agreement": {"same_mutation_set": set(dropped) == set(c.exclusions(observations)),
-            "phyclone_excluded": len(c.exclusions(observations)), "conipher_excluded": len(dropped)},
+        "exclusion_agreement": {"same_mutation_set": set(dropped) == set(baseline),
+            "phyclone_excluded": len(baseline), "conipher_excluded": len(dropped)},
         "input_clusters": {m: cluster_codes[clusters[m]] for m in sorted(clusters)}}
 
 
@@ -111,11 +112,11 @@ def prepare(case_dir, mode, panel, *, root=ROOT):
     if c.sha256(shared / "artifact.json") != declared["artifact_sha256"]:
         raise AdapterError("shared partition differs from frozen CONIPHER panel", "preprocessing_failure")
     shared_artifact = verify_artifact(shared, case_dir, mode)
-    dropped = c.exclusions(observations)
+    dropped = c.partition_exclusions(observations, json.loads((shared / "exclusions.json").read_text()), mode)
     clusters = prep.cluster_assignments(prep.table(shared / "clusters.tsv"),
         set(metadata["universe"]["mutations"]) - set(dropped), metadata["universe"]["samples"])
     frequency_dir = derived_inputs.prepare(case_dir, root=root)
-    payload, info = input_payload(metadata, observations, clusters, case_code=f"BMK{entries.index(entry) + 1:04d}")
+    payload, info = input_payload(metadata, observations, clusters, case_code=f"BMK{entries.index(entry) + 1:04d}", excluded=dropped)
     output = root / "data/derived" / case_id / mode / "conipher"
     info.update(case_id=case_id, preprocessing_mode=mode, seed_bundle=1,
         selected_samples=metadata["universe"]["samples"], shared_partition=str(shared.relative_to(root)),

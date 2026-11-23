@@ -4,6 +4,8 @@ Environments and dataset acquisition for the Stage 1 tumour-phylogeny benchmark
 (`../stage_1_benchmarking_protocol.md`). Completed [OpenSpec change](openspec/changes/archive/2026-11-20-prepare-benchmark-environments-and-data/).
 Active: [PhyClone adapters and pilot change](openspec/changes/validate-phyclone-adapters-and-pilot/).
 Also active: [CONIPHER adapters and pilot change](openspec/changes/validate-conipher-adapters-and-pilot/).
+Also active: [Pairtree and Orchard adapters and pilot change](openspec/changes/validate-pairtree-orchard-adapters-and-pilot/).
+Also active: [fastBE adapter and qualification amendments](openspec/changes/validate-fastbe-adapter-and-resolve-qualification-findings/).
 
 ## Layout
 
@@ -98,6 +100,101 @@ open until the 21 native inference/extraction pairs and stability assessment are
 complete. Emulated results establish correctness only. Seed variation,
 alternative-tree support and future count-bootstrap stability are separate
 quantities. Neither active adapter change is archived by this workflow.
+
+## Pairtree and Orchard validation and pilots
+
+The [shared panel](manifests/pairtree_orchard_panel.json) pins the same source
+selections and bundle-1 partitions for both tools. Both consume identical hashed
+`.ssm` and `.params.json` files under `data/derived/<case>/<mode>/bundle-1/morris/`.
+See the [source contract](docs/pairtree_orchard_output_semantics.md) for explicit
+representative selection, native support, and corrected Orchard CLI/order details.
+
+```sh
+python3 -I scripts/pairtree_orchard_panel.py check
+python3 -I scripts/morris_adapter.py crosscheck
+python3 -I scripts/run_pairtree.py example-parity
+python3 -I scripts/run_orchard.py example-parity
+python3 -I scripts/run_pairtree.py validation
+python3 -I scripts/run_orchard.py validation
+python3 -I scripts/run_pairtree.py pilot  # requires native x86-64 Linux
+python3 -I scripts/run_orchard.py pilot   # requires native x86-64 Linux
+python3 -I scripts/pairtree_orchard_reports.py
+openspec validate validate-pairtree-orchard-adapters-and-pilot --strict
+```
+
+The [Pairtree](reports/pairtree_adapter_validation.md) and
+[Orchard](reports/orchard_adapter_validation.md) adapter reports account for the
+26 declared outcomes per tool, including classified retained failures. Their
+[Pairtree](reports/pairtree_pilot.md) and [Orchard](reports/orchard_pilot.md) pilot
+reports keep the 40-job and 21-job native gates open. Emulated timings establish
+correctness only and do not support a settings or capacity recommendation.
+Native support, seed variation, and future count-bootstrap stability remain
+separate. One-copy frequency/ω estimation versus multiplicity-aware estimation,
+and the fractional-copy-number eligibility policy, remain open decisions for the
+settings freeze. B = 100 and 20–30 tumours per cell remain provisional. Archive
+this change only after both native pilots and the preceding adapter changes.
+
+Qualification retained all 26 outcomes per tool: Pairtree has 24 validated,
+one K100-oracle timeout and one expected noise-oracle unsupported input; Orchard
+has 25 validated and the expected unsupported input. All 25 exported input
+artifacts have matching inference-input checksums across both tools. The full
+166-test suite, all three panel checks and strict OpenSpec validation passed at
+that original qualification.
+
+## fastBE validation and qualification amendments
+
+The [fastBE panel](manifests/fastbe_panel.json) copies the frozen source selections
+and bundle-1 partitions. The [source contract](docs/fastbe_output_semantics.md)
+declares an empty synthetic root at column 0 with value 1.0 and unweighted means
+of the shared one-copy CCF estimator. The three archived-input cross-checks verify
+188 archived pooled-VAF cells and 136 exported CCF cells, with zero unexplained
+sample, cluster, root-index or frequency differences. The archive pools counts
+(`sum(alt)/sum(depth)`); this observed aggregation difference is documented.
+
+```sh
+python3 -I scripts/fastbe_panel.py check
+python3 -I scripts/fastbe_crosscheck.py
+python3 -I scripts/run_fastbe.py example-parity
+python3 -I scripts/run_fastbe.py validation
+python3 -I scripts/amendments_panel.py check
+python3 -I scripts/amendments_panel.py run
+python3 -I scripts/run_fastbe.py pilot  # requires native x86-64 Linux
+python3 -I scripts/fastbe_reports.py
+python3 -I scripts/fastbe_reports.py --check
+openspec validate validate-fastbe-adapter-and-resolve-qualification-findings --strict
+```
+
+See the [adapter validation](reports/fastbe_adapter_validation.md),
+[native pilot gate](reports/fastbe_pilot.md), and
+[separate amendment outcomes](reports/qualification_amendments.md). fastBE's
+single best-fit tree is a representative; native support is not applicable.
+Native parsing has a 300-second validation cap; shared mutation-pair export is
+separate host postprocessing, as for the other adapters.
+
+All 26 original fastBE outcomes are retained: 25 validated and the declared
+noise-oracle unsupported input. All nine fastBE amendments validated, including
+the repaired noise-oracle case. The full 217-test suite, checks for all five tool
+panels and the amendment manifest, strict OpenSpec validation, and exact report
+regeneration pass. Restricted artifacts remain outside tracked/distributable paths.
+
+The [amendment manifest](manifests/qualification_amendments.json) preserves all
+original panel hashes. It adds noise-oracle reruns, positive loss/CN-error levels
+0.1 and 0.2, and the two PhyClone oracle reruns under a harmonized 900-second
+inference cap. All 47 amendment outcomes are retained: 46 validated and the
+PhyClone K100-oracle rerun timed out at 900 seconds; the hard-case oracle rerun
+validated. Original qualification counts remain separate. Only synthetic-oracle
+mode excludes truth clone −1 with reason
+`oracle_truth_noise`; all such pairs stay unresolved against the fixed universe.
+The noise estimated-mode zero inferred coverage is correct: all 696 retained
+mutations share one cluster, while the 330,055 non-forced pairs involve exclusions.
+The [canonical schema](docs/canonical_schema.md) records the denominators and flags.
+
+Licence requests were submitted on 2026-11-21 (America/Chicago) for
+[fastBE](https://github.com/raphael-group/fastBE/issues/2) and
+[pearsim](https://github.com/morrislab/pearsim/issues/1). Written confirmation and
+the 12-job native fastBE pilot remain open; the change stays active. All five
+native pilots, multiplicity/fractional-CN decisions and the settings freeze remain
+open; B = 100 and 20–30 tumours per cell remain provisional.
 
 ## Restrictions
 

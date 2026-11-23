@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+from contextlib import ExitStack
 import gzip
 import hashlib
 import io
@@ -20,6 +21,7 @@ INPUT_FIELDS = ("mutation_id", "sample_id", "ref_counts", "alt_counts", "major_c
                 "minor_cn", "normal_cn", "tumour_content", "chrom")
 STATES = ("a_ancestor_b", "b_ancestor_a", "same_clone", "separate_branches")
 REASONS = ("excluded", "lost_or_outlier", "run_failed")
+ORACLE_TRUTH_NOISE = "oracle_truth_noise"
 MODES = ("estimated-pyclone-vi", "synthetic-oracle", "archived-hgsoc-study",
          "clustervars-sensitivity")
 
@@ -120,6 +122,24 @@ def exclusions(observations):
     return {m: {"stage": "preprocessing", "reasons": sorted(r)} for m, r in sorted(dropped.items())}
 
 
+def partition_exclusions(observations, declared, mode):
+    """Accept only observation exclusions plus explicitly labelled oracle noise."""
+    baseline = exclusions(observations)
+    known = {row["mutation_id"] for row in observations}
+    if not isinstance(declared, dict) or set(declared) - known or set(baseline) - set(declared):
+        raise ValueError("shared partition has unknown or missing exclusions")
+    for mutation, value in declared.items():
+        if not isinstance(value, dict) or value.get("stage") != "preprocessing" or not isinstance(value.get("reasons"), list):
+            raise ValueError("malformed shared partition exclusion")
+        reasons = value["reasons"]
+        expected = baseline.get(mutation, {"reasons": []})["reasons"]
+        if mode == "synthetic-oracle" and ORACLE_TRUTH_NOISE in reasons:
+            expected = sorted(set(expected) | {ORACLE_TRUTH_NOISE})
+        if not reasons or reasons != expected:
+            raise ValueError("shared partition exclusion differs from declared mode policy")
+    return declared
+
+
 def input_bytes(metadata, observations):
     """Explicit allowlist shared by estimated clustering and PhyClone exports."""
     validate_case(metadata, observations)
@@ -179,6 +199,34 @@ def validate_tree(tree):
 def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, denominator=None,
               normalization="unconditional_sample_counts"):
     """Trees have integer sample counts; absent ensemble mass stays unresolved."""
+    for tree in trees:
+        if type(tree["count"]) is not int or tree["count"] <= 0:
+            raise ValueError("sample counts must be positive integers")
+    total = sum(t["count"] for t in trees)
+    denominator = total if denominator is None else denominator
+    if denominator <= 0 or denominator < total:
+        raise ValueError("invalid ensemble denominator")
+    yield from _pair_rows(universe, trees, clusters=clusters, excluded=excluded, run_id=run_id,
+        mode=mode, identity=identity, denominator=denominator, total=total,
+        normalization=normalization, mass_field="count")
+
+
+def weighted_pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity,
+                       normalization=None):
+    """Normalized native tree weights, distinct from integer sample counts."""
+    weights = [tree["weight"] for tree in trees]
+    if (not weights or any(type(w) not in (int, float) or not math.isfinite(w) or not 0 <= w <= 1 + 1e-9 for w in weights)
+            or not math.isclose(math.fsum(weights), 1.0, rel_tol=0, abs_tol=1e-9)):
+        raise ValueError("tree weights must be finite, nonnegative and sum to one")
+    # Divide by the accepted total to remove floating-point normalization drift.
+    total = sum(weights)
+    yield from _pair_rows(universe, trees, clusters=clusters, excluded=excluded, run_id=run_id,
+        mode=mode, identity=identity, denominator=total, total=total,
+        normalization=normalization, mass_field="weight")
+
+
+def _pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity,
+               denominator, total, normalization, mass_field):
     if mode not in MODES:
         raise ValueError(f"unknown preprocessing mode: {mode}")
     if not isinstance(normalization, str) or not normalization:
@@ -186,14 +234,8 @@ def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, de
     universe = sorted(universe)
     if len(universe) != len(set(universe)):
         raise ValueError("duplicate mutation in universe")
-    total = sum(t["count"] for t in trees)
-    denominator = total if denominator is None else denominator
-    if denominator <= 0 or denominator < total:
-        raise ValueError("invalid ensemble denominator")
     prepared = []
     for tree in trees:
-        if type(tree["count"]) is not int or tree["count"] <= 0:
-            raise ValueError("sample counts must be positive integers")
         if set(tree["assignments"]) - set(universe):
             raise ValueError("unknown mutations in tree")
         prepared.append((tree, validate_tree(tree)))
@@ -224,7 +266,7 @@ def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, de
                         state = "b_ancestor_a"
                     else:
                         state = "separate_branches"
-                    mass[state] += tree["count"]
+                    mass[state] += tree[mass_field]
             templates[key] = {**{s: mass[s] / denominator for s in STATES},
                 "unresolved": sum(mass[r] for r in REASONS) / denominator,
                 **{f"unresolved_{r}": mass[r] / denominator for r in REASONS},
@@ -236,13 +278,19 @@ def pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity, de
 
 
 
-def write_pairs(path, rows):
+def write_pairs(path, rows, *, deterministic=False):
     path = Path(path)
     opener = gzip.open if path.suffix == ".gz" else open
-    count, resolved, forced, forced_resolved = 0, 0.0, 0, 0.0
+    count, resolved, forced, forced_resolved, inferred_retained = 0, 0.0, 0, 0.0, 0
     compression = {"compresslevel": 1} if path.suffix == ".gz" else {}
     validated_masses = set()
-    with opener(path, "wt", newline="", **compression) as f:
+    with ExitStack() as stack:
+        if deterministic and path.suffix == ".gz":
+            raw = stack.enter_context(path.open("wb"))
+            compressed = stack.enter_context(gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, **compression))
+            f = stack.enter_context(io.TextIOWrapper(compressed, newline=""))
+        else:
+            f = stack.enter_context(opener(path, "wt", newline="", **compression))
         writer = None
         for row in rows:
             supports = tuple(row[s] for s in STATES) + (row["unresolved"],)
@@ -265,7 +313,12 @@ def write_pairs(path, rows):
             if row["cluster_forced"]:
                 forced += 1
                 forced_resolved += 1 - row["unresolved"]
+            elif row["unresolved_excluded"] < 1:
+                inferred_retained += 1
     return {"pairs": count, "resolved_coverage": resolved / count if count else None,
             "cluster_forced_pairs": forced, "inferred_pairs": count - forced,
             "cluster_forced_coverage": forced_resolved / forced if forced else None,
-            "inferred_coverage": (resolved - forced_resolved) / (count - forced) if count != forced else None}
+            "inferred_coverage": (resolved - forced_resolved) / (count - forced) if count != forced else None,
+            "inferred_denominator_zero": count == forced,
+            "inferred_retained_pairs": inferred_retained,
+            "inferred_retained_denominator_zero": inferred_retained == 0}

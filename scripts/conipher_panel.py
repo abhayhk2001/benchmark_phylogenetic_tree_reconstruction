@@ -32,8 +32,7 @@ def partition(root, case_id, mode):
     result = {"case_id": case_id, "mode": mode, "partition_bundle": 1,
               "artifact_path": relative}
     if case_id == "D1-CONIPHER_Noise-LTXSIM001" and mode == "synthetic-oracle":
-        if path.exists():
-            raise ValueError("noise-oracle unexpectedly has a partition; review the frozen unsupported outcome")
+        # Frozen qualification predates the additive oracle-noise amendment.
         return {**result, "status": "unsupported_input", "artifact_sha256": None,
                 "reason": "True biological partition is unavailable for 42 mutations; no partition imputed."}
     artifact = json.loads(path.read_text())

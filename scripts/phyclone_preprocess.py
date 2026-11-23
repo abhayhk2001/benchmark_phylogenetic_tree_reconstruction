@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
+import io
 import json
 import math
 from pathlib import Path
@@ -65,7 +66,7 @@ def cluster_assignments(rows, mutations, samples):
     return assignments
 
 
-def oracle_rows(evaluation, mutations):
+def oracle_rows(evaluation, mutations, *, excluded=None):
     assignments = {}
     for node in evaluation["truth_tree"]["nodes"]:
         for mutation in node.get("snvs", []):
@@ -74,26 +75,32 @@ def oracle_rows(evaluation, mutations):
             assignments[mutation] = str(node["id"])
     if set(mutations) - set(assignments):
         raise PreprocessingError("true cluster missing for exported mutation")
-    unassigned = sum(assignments[m] == "-1" for m in mutations)
-    if unassigned:
-        raise PreprocessingError(f"synthetic oracle unsupported: {unassigned} mutations have no true biological clone (-1); universe retained",
-                                 failure_class="unsupported_input")
+    for mutation in sorted(mutations):
+        if assignments[mutation] == "-1" and excluded is not None:
+            value = excluded.setdefault(mutation, {"stage": "preprocessing", "reasons": []})
+            value["reasons"] = sorted(set(value["reasons"]) | {c.ORACLE_TRUTH_NOISE})
     # Only the mutation partition is read; prevalence/frequency fields are unused.
-    return [{"mutation_id": m, "cluster_id": assignments[m]} for m in sorted(mutations)]
+    return [{"mutation_id": m, "cluster_id": assignments[m]} for m in sorted(mutations) if assignments[m] != "-1"]
 
 
 def wrapped(root, image, run_id, inputs, command, settings, seed, panel):
+    amendment = panel.get("amendment", False)
+    if amendment:
+        settings = {**settings, "phase": "amendment-preprocessing"}
     spent = 0.0
     for path in (root / "runs").glob("*/execution.json"):
         record = json.loads(path.read_text())
-        if record["run_id"].startswith(("cluster-", "phyclone-")) and "-pilot-" not in record["run_id"]:
+        matches = (record.get("settings", {}).get("phase") == "amendment-preprocessing" if amendment
+                   else record["run_id"].startswith(("cluster-", "phyclone-")) and "-pilot-" not in record["run_id"])
+        if matches:
             spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
-    reserve = panel["budget"]["validation_safety_limit_seconds"]
-    if spent + reserve > panel["budget"]["validation_cpu_hours"] * 3600:
+    reserve = panel["budget"]["amendment_preprocessing_seconds" if amendment else "validation_safety_limit_seconds"]
+    budget = panel["budget"]["amendment_preprocessing_cpu_hours" if amendment else "validation_cpu_hours"]
+    if spent + reserve > budget * 3600:
         raise PreprocessingError("validation CPU-hour budget cannot fund next clustering job")
     args = [sys.executable, "-I", str(root / "scripts/run_in_env.py"), "--image", image,
             "--run-id", run_id, "--seed", str(seed), "--cpus", "1", "--memory", panel["budget"]["memory"],
-            "--timeout", str(panel["budget"]["validation_safety_limit_seconds"])]
+            "--timeout", str(reserve)]
     for path in inputs:
         args += ["--input", str(path)]
     for key, value in settings.items():
@@ -137,12 +144,24 @@ def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
     output = root / "data/derived" / metadata["case_id"] / mode / f"bundle-{bundle}"
     if output.exists():
         raise PreprocessingError(f"{output} exists; retain provenance rather than overwrite")
-    payload = c.input_bytes(metadata, observations)
     dropped = c.exclusions(observations)
     mutations = set(metadata["universe"]["mutations"]) - set(dropped)
     samples = metadata["universe"]["samples"]
+    oracle = None
+    if mode == "synthetic-oracle":
+        evaluation = json.loads((Path(case_dir) / "evaluation/evaluation.json").read_text())
+        oracle = oracle_rows(evaluation, mutations, excluded=dropped)
+        mutations -= set(dropped)
     if not mutations:
         raise PreprocessingError("no supported mutations remain after pre-run exclusions")
+    payload = c.input_bytes(metadata, observations)
+    if mode == "synthetic-oracle" and any(c.ORACLE_TRUTH_NOISE in value["reasons"] for value in dropped.values()):
+        lines = list(csv.DictReader(payload.decode().splitlines(), delimiter="\t"))
+        stream = io.StringIO(newline="")
+        writer = csv.DictWriter(stream, fieldnames=c.INPUT_FIELDS, delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(row for row in lines if row["mutation_id"] not in dropped)
+        payload = stream.getvalue().encode()
     output.mkdir(parents=True)
     (output / "data.tsv").write_bytes(payload)
     (output / "clusterer.tsv").write_bytes(payload)
@@ -165,8 +184,7 @@ def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
         rows = table(native / "clusters.tsv")
         prevalence = "PyClone-VI estimated from selected-biopsy counts, purity, and CN only"
     elif mode == "synthetic-oracle":
-        evaluation = json.loads((Path(case_dir) / "evaluation/evaluation.json").read_text())
-        rows = oracle_rows(evaluation, mutations)
+        rows = oracle
     elif mode == "archived-hgsoc-study":
         entry = next(entry for entry in panel["cases"] if entry["panel_id"] == metadata["case_id"])
         source = next(f for f in entry["source_files"] if f["method"] == "phyclone_outliers"

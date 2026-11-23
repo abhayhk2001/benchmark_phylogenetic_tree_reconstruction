@@ -2,7 +2,12 @@
 """Run the prespecified PhyClone validation panel or native-host pilot.
 
   python3 -I scripts/run_phyclone.py validation
+  python3 -I scripts/run_phyclone.py amendment
   python3 -I scripts/run_phyclone.py pilot
+
+Original validation records replay their verified historical 300-second cap. Fresh
+validation and amendment jobs use a 900-second inference cap and a 300-second
+extraction cap; original records stay intact.
 
 Completed artifacts are verified and reused. Failures and partial outputs remain
 under runs/; this command never deletes an existing run.
@@ -62,9 +67,17 @@ def classify(record):
     return "numerical_failure"
 
 
-def execute(panel, phase, run_id, inputs, command, settings, seed, cpus):
+def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stage="inference"):
     record_path = ROOT / "runs" / run_id / "execution.json"
-    limit = panel["budget"][f"{phase}_safety_limit_seconds"]
+    limit = (panel["budget"][f"amendment_{stage}_seconds"] if phase == "amendment"
+             else panel["budget"][f"{phase}_safety_limit_seconds"])
+    if phase == "validation":
+        limit = 900 if stage == "inference" else 300
+        if record_path.exists():
+            recorded_limit = json.loads(record_path.read_text()).get("limits", {}).get("timeout_seconds")
+            if type(recorded_limit) not in (int, float) or recorded_limit not in (300, limit):
+                raise CaseFailure("invalid_output", "unrecognized validation execution cap; refusing reuse")
+            limit = recorded_limit
     if not record_path.exists():
         spent = 0.0
         for path in (ROOT / "runs").glob("*/execution.json"):
@@ -72,7 +85,7 @@ def execute(panel, phase, run_id, inputs, command, settings, seed, cpus):
             record_phase = record.get("settings", {}).get("phase")
             if record_phase is None and record["run_id"].startswith("cluster-"):
                 record_phase = "validation"
-            if record_phase == phase:
+            if record_phase == phase and (phase != "amendment" or record["run_id"].startswith("phyclone-")):
                 spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
         if spent + cpus * limit > panel["budget"][f"{phase}_cpu_hours"] * 3600:
             raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
@@ -144,6 +157,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False):
         if not artifact_dir.exists():
             prep.prepare(ROOT / "data/canonical" / case_id, mode, panel, bundle=bundle, root=ROOT)
         artifact = verify_artifact(artifact_dir, ROOT / "data/canonical" / case_id, mode)
+        dropped = c.partition_exclusions(observations, json.loads((artifact_dir / "exclusions.json").read_text()), mode)
         assignments = prep.cluster_assignments(prep.table(artifact_dir / "clusters.tsv"),
             set(metadata["universe"]["mutations"]) - set(dropped), metadata["universe"]["samples"])
         settings = settings_for(panel, variant, mode, naive)
@@ -169,7 +183,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False):
             "/inputs/out/trace.h5", f"{inp}/data.tsv", f"{inp}/clusters.tsv", str(variant["num_chains"]),
             str(variant["num_iters"]), str(settings["thin"]), str(seed)]
         summary_output = execute(panel, phase, run_id + "-summaries", [output, artifact_dir, ROOT / "scripts/phyclone_trace.py"],
-                                 summary_command, settings, None, 1)
+                                 summary_command, settings, None, 1, stage="extraction")
         result["native_summary"] = native.summarize(summary_output, metadata["universe"]["mutations"], assignments,
             dropped, run_id, mode, result_dir / "pairs")
         result["failure_class"] = result["native_summary"]["failure_class"]
@@ -186,7 +200,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False):
             pairs_dir = result_dir / "pairs"
             pairs_dir.mkdir(exist_ok=True)
             result["failure_coverage"] = c.write_pairs(pairs_dir / "failed.tsv.gz",
-                c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded={}, run_id=run_id,
+                c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded=dropped, run_id=run_id,
                             mode=mode, identity="run_failed", denominator=1))
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "summaries")
                                     if (ROOT / "runs" / f"{run_id}-{stage}" / "execution.json").exists()]
@@ -204,10 +218,16 @@ def native_host():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("phase", choices=("validation", "pilot"))
+    parser.add_argument("phase", choices=("validation", "pilot", "amendment"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
     args = parser.parse_args(argv)
+    if args.phase == "amendment":
+        import amendments_panel
+        selection = [value for case in (args.case or []) for value in ("--case", case)]
+        if args.mode:
+            selection += ["--mode", args.mode]
+        return amendments_panel.main(["run", "--tool", "phyclone", *selection])
     panel = json.loads((ROOT / "manifests/phyclone_panel.json").read_text())
     phyclone_panel.check(panel, ROOT)
     if args.phase == "pilot" and not native_host():

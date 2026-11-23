@@ -39,8 +39,8 @@ All example outputs were produced under emulation.
 
 | Topic | Fact |
 |---|---|
-| Defaults (`lib/orchard/input/parse_arguments.py`) | `-k` beam width 1; `-e` expansion factor 1; `-f` branching factor 20; `-n` = all cores; `-i` = `-n`; `-w f_sum_node_order`; `-x` 10; `-s` seed None. `-p` (force monoprimary) and `-z` are off. |
-| Output | `lib/orchard/result/results.py:95–105` sorts unique returned trees by log-likelihood and parsimony. It sets `prob = softmax(llh)`, without counts. |
+| Defaults (`lib/orchard/input/parse_arguments.py`) | `-k` beam width 1; `-e` expansion factor 1; `-f` branching factor 20; `-n` = all cores; `-i` = `-n`; `-w fsum` (the literal value of `F_SUM_NODE_ORDER`, `constants.py:63`); `-x` 10; `-s` seed None. `-p` (force monoprimary) and `-z` are off. |
+| Output | `lib/orchard/result/results.py:95–105` sorts unique returned trees by descending log-likelihood. Although its comment says likelihood and parsimony, the calculated parsimony scores are unused at this pin. It sets `prob = softmax(llh)`, without counts. |
 | Ordering | The README is internally inconsistent about the `.npz` tree order (protocol §3.3). |
 
 ### Shared tree form
@@ -109,7 +109,7 @@ All settings are passed explicitly, and thread environment variables are pinned 
 
 | | Pairtree | Orchard |
 |---|---|---|
-| Validation settings | `--seed`, `--parallel` = `--tree-chains` = CPUs, `--trees-per-chain 3000`, `--burnin 0.3333333333`, `--thinned-frac 1`, `--phi-fitter projection`, `--phi-iterations 10000`, posterior sort on | `-s`, `-n 1`, `-i 1`, `-k 1`, `-e 1`, `-f 20`, `-x 10`, `-w f_sum_node_order`, `-p` off, `-z` off, `-m` default |
+| Validation settings | `--seed`, `--parallel` = `--tree-chains` = CPUs, `--trees-per-chain 3000`, `--burnin 0.3333333333`, `--thinned-frac 1`, `--phi-fitter projection`, `--phi-iterations 10000`, posterior sort on | `-s`, `-n 1`, `-i 1`, `-k 1`, `-e 1`, `-f 20`, `-x 10`, `-w fsum`, `-p` off, `-z` off, `-m` default |
 | Validation CPUs | 1 (one chain) | 1 |
 | Seeds | 7001–7005 | 8001–8005 |
 
@@ -135,7 +135,7 @@ Failure classes match the earlier adapters: `unsupported_input`, `preprocessing_
 - `clustrel_posterior` and per-chain `accept_rate` are diagnostics only.
 
 **Orchard.**
-- The representative is argmax `llh` (protocol §11.2). Ties are broken by the native parsimony order, and the tie is recorded.
+- The representative is argmax `llh` (protocol §11.2). Ties retain native output order, and the tie is recorded. Source verification (`results.py:99–100`) corrected the initial parsimony assumption: the pinned serializer computes parsimony scores but does not apply them, so the adapter does not claim a parsimony guarantee.
 - Support is the `prob` weight over unique returned candidates, with normalization `orchard_approximate_candidate_support`. It is approximate support, never a posterior or an enumeration (protocol §3.1).
 
 **Both tools.**
@@ -175,15 +175,15 @@ Larger settings are increased-effort variants and are never pooled with the defa
 
 ### Cross-check framing
 
-The archived inputs are `program_inputs/pairtree/{corrected_ssms.tsv, rem_garb_params_corrected.json}` and `program_inputs/orchard/{ssms.tsv, params.json}`. Compare against them for:
+The archived D1 inputs are `program_inputs/pairtree/{corrected_ssms.tsv, rem_garb_params_corrected.json}` and `program_inputs/orchard/{ssms.tsv, params.json}`. HGSOC uses `program_inputs/pairtree/{ssms.tsv, params.json}` instead. Compare against them for:
 
 - CONIPHER-clean LTXSIM001;
 - Pearsim K30/S10 first-8;
 - HGSOC p2 WGS.
 
-Raw counts are a round-trip for TRACERx-sim and HGSOC, but independent for Pearsim, whose canonical counts were loaded from `pairtree/corrected_ssms.tsv`. That makes the Pearsim check a round-trip of that file. The report states exactly which file each canonical field came from.
+Every export is checked as a round-trip of its canonical observations. Against the archived tool files, TRACERx-sim and HGSOC are independent file comparisons because their canonical counts came from CONIPHER tables. Pearsim's Pairtree comparison is a round-trip of `pairtree/corrected_ssms.tsv`, which supplied its canonical counts; its Orchard comparison uses a distinct archived file. The report names the source of each canonical raw field and labels each comparison accordingly.
 
-The archived ω is uniform (for example 0.25 for LTXSIM001), which differs from the declared estimator's ω. Every difference is explained by formula. Archived garbage removal is reported as a difference in exclusion policy. FS-CRP is checked only if an archived input exists; otherwise its absence is reported. Archived clusters, outputs and pass/fail status never select inputs or settings.
+The archived ω is 0.25 throughout LTXSIM001 and 0.5 throughout Pearsim; HGSOC values vary with sample and mutation. Differences from the declared estimator's ω are explained by formula, recording the archived/exported values and purity/CN operands. Archived garbage removal is reported as a difference in exclusion policy. FS-CRP is checked only if an archived input exists; otherwise its absence is reported. Archived clusters, outputs and pass/fail status never select inputs or settings.
 
 ## Risks / Trade-offs
 

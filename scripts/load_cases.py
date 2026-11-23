@@ -256,7 +256,8 @@ def load_entry(entry, root=ROOT):
         if category:
             source, rule = rules[category]
         else:
-            source, rule = "manifests/phyclone_panel.json", {
+            source, rule = ("manifests/qualification_amendments.json" if entry.get("role") == "qualification-amendment"
+                            else "manifests/phyclone_panel.json"), {
                 "mutation_id": "Permanent mutation identifier from the observation input; never renumbered.",
                 "status": "Measured source counts remain measured; absent selected-grid entries have explicit null counts.",
                 "eligibility_reasons": "Source missing evidence is explicit; method exclusions never shrink this fixed universe.",

@@ -120,6 +120,32 @@ class CanonicalTests(unittest.TestCase):
         self.assertEqual(rows[0]["unresolved_run_failed"], 1)
         self.assertEqual(rows[1]["unresolved_excluded"], 1)
 
+    def test_one_cluster_coverage_distinguishes_universe_and_retained_denominators(self):
+        tree = {"root": "r", "parents": {"x": "r"}, "assignments": {"a": "x", "b": "x"}, "count": 1}
+        kwargs = dict(clusters={"a": "1", "b": "1"}, excluded={"c": "missing"},
+                      run_id="r", mode="estimated-pyclone-vi", identity="representative")
+        with tempfile.TemporaryDirectory() as temp:
+            coverage = c.write_pairs(Path(temp) / "pairs.tsv", c.pair_rows("abc", [tree], **kwargs))
+            self.assertEqual(coverage["pairs"], 3)
+            self.assertEqual(coverage["cluster_forced_pairs"], 1)
+            self.assertEqual(coverage["inferred_pairs"], 2)
+            self.assertEqual(coverage["cluster_forced_coverage"], 1)
+            self.assertEqual(coverage["inferred_coverage"], 0)
+            self.assertFalse(coverage["inferred_denominator_zero"])
+            self.assertEqual(coverage["inferred_retained_pairs"], 0)
+            self.assertTrue(coverage["inferred_retained_denominator_zero"])
+            coverage = c.write_pairs(Path(temp) / "pairs.tsv", c.pair_rows("ab", [tree], **kwargs))
+            self.assertIsNone(coverage["inferred_coverage"])
+            self.assertTrue(coverage["inferred_denominator_zero"])
+
+    def test_deterministic_pair_compression_does_not_encode_time_or_filename(self):
+        kwargs = dict(clusters={}, excluded={}, run_id="r", mode="synthetic-oracle", identity="failed", denominator=1)
+        with tempfile.TemporaryDirectory() as temp:
+            paths = [Path(temp) / name for name in ("first.tsv.gz", "second.tsv.gz")]
+            for path in paths:
+                c.write_pairs(path, c.pair_rows("ab", [], **kwargs), deterministic=True)
+            self.assertEqual(paths[0].read_bytes(), paths[1].read_bytes())
+
     def test_unresolved_components_and_labels_are_validated(self):
         row = next(c.pair_rows(["a", "b"], [], clusters={}, excluded={}, run_id="r",
                               mode="estimated-pyclone-vi", identity="failed", denominator=1))

@@ -41,9 +41,10 @@ class PreprocessTests(unittest.TestCase):
     def test_oracle_does_not_invent_a_biological_clone_for_unassigned_noise(self):
         evaluation = {"truth_tree": {"nodes": [{"id": 2, "snvs": ["a"]},
                                                   {"id": -1, "snvs": ["noise"]}]}}
-        with self.assertRaisesRegex(p.PreprocessingError, "1 mutations have no true biological clone") as caught:
-            p.oracle_rows(evaluation, {"a", "noise"})
-        self.assertEqual(caught.exception.failure_class, "unsupported_input")
+        excluded = {}
+        self.assertEqual(p.oracle_rows(evaluation, {"a", "noise"}, excluded=excluded),
+                         [{"mutation_id": "a", "cluster_id": "2"}])
+        self.assertEqual(excluded, {"noise": {"stage": "preprocessing", "reasons": ["oracle_truth_noise"]}})
         self.assertEqual(p.oracle_rows(evaluation, {"a"}), [{"mutation_id": "a", "cluster_id": "2"}])
 
     def test_sensitivity_selected_samples_and_omega(self):

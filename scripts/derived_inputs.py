@@ -63,6 +63,17 @@ def estimate(observation):
             "clipped": mut_copy > 1, "reason": None}
 
 
+def omega(observation):
+    """One-copy variant read probability, with the estimator's eligibility rules."""
+    result = estimate(observation)
+    if result["reason"]:
+        return {"omega": None, "reason": result["reason"]}
+    purity = observation["purity"]
+    value = purity / (purity * (observation["major_cn"] + observation["minor_cn"])
+                      + (1 - purity) * observation["normal_cn"])
+    return {"omega": value, "reason": None}
+
+
 def prepare(case_dir, *, output=None, root=ROOT):
     """Write a hashed artifact apart from canonical records; reuse only identical bytes."""
     metadata, observations = c.read_case(case_dir)

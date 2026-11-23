@@ -1,0 +1,2120 @@
+{
+  "schema_version": 1,
+  "source_panels": [
+    {
+      "path": "manifests/phyclone_panel.json",
+      "sha256": "78d0e05b24594ff6cd85a2ed852d7ec14ea194b378804dd2863eab19c63a56ad"
+    },
+    {
+      "path": "manifests/conipher_panel.json",
+      "sha256": "4a74246e557c8b8788900460070e531639dd64238e3b92277ff0394ae872ec08"
+    },
+    {
+      "path": "manifests/pairtree_orchard_panel.json",
+      "sha256": "e737989ef40f06ad2e6a2870297682686ff1c71870473f6450bbbf52a5128d43"
+    },
+    {
+      "path": "manifests/fastbe_panel.json",
+      "sha256": "d7e06065cfe968a7e2f272d5e84b9d25d60ab64e87e058c2791830681a73bd75"
+    }
+  ],
+  "inventory_sources": [
+    {
+      "path": "reports/inventory_D1.tsv",
+      "sha256": "4cede4e36d6658a5765dd1b9665285d3072105201ff4b80b8c68935fbca4aa93"
+    },
+    {
+      "path": "reports/inventory_D1_files.tsv",
+      "sha256": "12f7167d1e3cac7e7d734f6f938fbf873c22bbb68e4e896bd272204d5bf6673f"
+    }
+  ],
+  "selection_rule": "First sorted case ID at every positive inventory level; no status, output, truth, or accuracy selection; missing expected levels are recorded without substitution.",
+  "perturbations": [
+    {
+      "unit": "FS-CRP_Loss",
+      "inventory_levels": [
+        "0",
+        "0.1",
+        "0.2"
+      ],
+      "positive_levels": [
+        "0.1",
+        "0.2"
+      ],
+      "absent_levels": [],
+      "selected": [
+        {
+          "level": "0.1",
+          "collection": "D1",
+          "unit": "FS-CRP_Loss",
+          "case": "loss_prop_0.1_run0",
+          "K": "",
+          "S": ""
+        },
+        {
+          "level": "0.2",
+          "collection": "D1",
+          "unit": "FS-CRP_Loss",
+          "case": "loss_prop_0.2_run0",
+          "K": "",
+          "S": ""
+        }
+      ]
+    },
+    {
+      "unit": "Copy_Number_Error",
+      "inventory_levels": [
+        "0",
+        "0.1",
+        "0.2"
+      ],
+      "positive_levels": [
+        "0.1",
+        "0.2"
+      ],
+      "absent_levels": [],
+      "selected": [
+        {
+          "level": "0.1",
+          "collection": "D1",
+          "unit": "Copy_Number_Error",
+          "case": "LTXSIM001_error_0.1",
+          "K": "",
+          "S": ""
+        },
+        {
+          "level": "0.2",
+          "collection": "D1",
+          "unit": "Copy_Number_Error",
+          "case": "LTXSIM001_error_0.2",
+          "K": "",
+          "S": ""
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "panel_id": "D1-CONIPHER_Noise-LTXSIM001",
+      "collection": "D1",
+      "unit": "CONIPHER_Noise",
+      "case": "LTXSIM001",
+      "K": "",
+      "S": "",
+      "role": "validation",
+      "selected_samples": [
+        "U_LTXSIM001_SU_T1.R1",
+        "U_LTXSIM001_SU_T1.R2",
+        "U_LTXSIM001_SU_T1.R3"
+      ],
+      "source_samples": [
+        "U_LTXSIM001_SU_T1.R1",
+        "U_LTXSIM001_SU_T1.R2",
+        "U_LTXSIM001_SU_T1.R3"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/conipher/LTXSIM001_TX.tsv",
+          "role": "program_input",
+          "method": "conipher",
+          "bytes": 315074,
+          "sha256": "70ce2e91aa9ae85a2a88ca82ad205cc9c635705c781d0c6a119f376cf2f930bc"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/fastBE/fastbe_input_mtx.txt",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 210,
+          "sha256": "e4b512eaf970f98d14d5fbf53ba1076786116c7336a4094a7a75e283b0f48fcc"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/fastBE/frequency_table.tsv",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 632,
+          "sha256": "b87fa9428e454475a8220f50aa600d873ed8f84111f30bb787dc930859bcd9c9"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/orchard/params.json",
+          "role": "archived_cluster",
+          "method": "orchard",
+          "bytes": 8652,
+          "sha256": "4668acf9ba8bf3f0bfdca4b14ee3fe1a94477657f04da8618287f7f822eb8ced"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/orchard/ssms.tsv",
+          "role": "program_input",
+          "method": "orchard",
+          "bytes": 52541,
+          "sha256": "945cd0bbdda4afbd923b2ac5f338c433476c126b6eea482b9da3601d2954756d"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/pairtree/corrected_ssms.tsv",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 52541,
+          "sha256": "945cd0bbdda4afbd923b2ac5f338c433476c126b6eea482b9da3601d2954756d"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/pairtree/rem_garb_params_corrected.json",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 8652,
+          "sha256": "4668acf9ba8bf3f0bfdca4b14ee3fe1a94477657f04da8618287f7f822eb8ced"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/phyclone_outliers/clusters.tsv.gz",
+          "role": "archived_cluster",
+          "method": "phyclone_outliers",
+          "bytes": 13829,
+          "sha256": "98cf3d38300846b45517344bd44236eee6042ed63549be08a698f0d3602f1478"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 150164,
+          "sha256": "4ef5285c472afebee1cf0f96ed4e1094c5e364ee61e0d236d7d3a86b7fefb928"
+        },
+        {
+          "relative_path": "CONIPHER_Noise/data_archive/LTXSIM001/program_inputs/pyclone-vi/data.tsv",
+          "role": "archived_cluster",
+          "method": "pyclone-vi",
+          "bytes": 150164,
+          "sha256": "4ef5285c472afebee1cf0f96ed4e1094c5e364ee61e0d236d7d3a86b7fefb928"
+        }
+      ],
+      "family_type": "model-violation",
+      "stratum": "conipher-noise",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ],
+      "inventory_discrepancy": "Inventory says family_type=primary; protocol 5.2 classifies noise as model violation. Inventory remains unchanged."
+    },
+    {
+      "panel_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+      "collection": "D1",
+      "unit": "FS-CRP_Loss",
+      "case": "loss_prop_0.1_run0",
+      "K": "",
+      "S": "",
+      "role": "qualification-amendment",
+      "selected_samples": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7"
+      ],
+      "source_samples": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.1_run0/program_inputs/phyclone_naive/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_naive",
+          "bytes": 410957,
+          "sha256": "bfd6b3fb4981806cfa1b7673e173a517d9b0253719900cd18e9a53f1ab5f6e09"
+        },
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.1_run0/program_inputs/phyclone_naive/results.tsv.gz",
+          "role": "program_input",
+          "method": "phyclone_naive",
+          "bytes": 14819,
+          "sha256": "01bca523344658f6afbb499c7a3b55dcbd4ea0825aa74e677050237f445d3eb4"
+        },
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.1_run0/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 410957,
+          "sha256": "bfd6b3fb4981806cfa1b7673e173a517d9b0253719900cd18e9a53f1ab5f6e09"
+        },
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.1_run0/program_inputs/phyclone_outliers/results.tsv.gz",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 14819,
+          "sha256": "01bca523344658f6afbb499c7a3b55dcbd4ea0825aa74e677050237f445d3eb4"
+        }
+      ],
+      "family_type": "model-violation",
+      "stratum": "mutation-loss",
+      "perturbation_level": "0.1",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ]
+    },
+    {
+      "panel_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+      "collection": "D1",
+      "unit": "FS-CRP_Loss",
+      "case": "loss_prop_0.2_run0",
+      "K": "",
+      "S": "",
+      "role": "qualification-amendment",
+      "selected_samples": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7"
+      ],
+      "source_samples": [
+        "s0",
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.2_run0/program_inputs/phyclone_naive/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_naive",
+          "bytes": 415026,
+          "sha256": "6ff3a662b600e1fe3a27323f271528dcc2c1de3aa90e5d9e5c5483408685dc89"
+        },
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.2_run0/program_inputs/phyclone_naive/results.tsv.gz",
+          "role": "program_input",
+          "method": "phyclone_naive",
+          "bytes": 14873,
+          "sha256": "1d4a531e3aea8df9686c50fbbd714dd4ed4c43f180746311c94b825deb4ee513"
+        },
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.2_run0/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 415026,
+          "sha256": "6ff3a662b600e1fe3a27323f271528dcc2c1de3aa90e5d9e5c5483408685dc89"
+        },
+        {
+          "relative_path": "FS-CRP_Loss/data_archive/loss_prop_0.2_run0/program_inputs/phyclone_outliers/results.tsv.gz",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 14873,
+          "sha256": "1d4a531e3aea8df9686c50fbbd714dd4ed4c43f180746311c94b825deb4ee513"
+        }
+      ],
+      "family_type": "model-violation",
+      "stratum": "mutation-loss",
+      "perturbation_level": "0.2",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ]
+    },
+    {
+      "panel_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+      "collection": "D1",
+      "unit": "Copy_Number_Error",
+      "case": "LTXSIM001_error_0.1",
+      "K": "",
+      "S": "",
+      "role": "qualification-amendment",
+      "selected_samples": [
+        "U_LTXSIM001_SU_T1.R1",
+        "U_LTXSIM001_SU_T1.R2",
+        "U_LTXSIM001_SU_T1.R3"
+      ],
+      "source_samples": [
+        "U_LTXSIM001_SU_T1.R1",
+        "U_LTXSIM001_SU_T1.R2",
+        "U_LTXSIM001_SU_T1.R3"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/conipher/LTXSIM001_TX.tsv",
+          "role": "program_input",
+          "method": "conipher",
+          "bytes": 287070,
+          "sha256": "91564736b4dbf7ecdea7fab306407b0c792b338f7c19692cdc73abfdf55e49cd"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/fastBE/fastbe_input_mtx.txt",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 210,
+          "sha256": "d2b2f213133c739af293ed1c7ae1e5202bd13167c958bd10ac08cfa46aa5402c"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/fastBE/frequency_table.tsv",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 593,
+          "sha256": "308b0d490d0772739032569f8b3a8f1f94e8bdd4d3e55d88d5c18f994299ee2f"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/orchard/params.json",
+          "role": "archived_cluster",
+          "method": "orchard",
+          "bytes": 7798,
+          "sha256": "8cee4d2921f571bd7950f79f39299b9becee614677a1b40ff9aa6d1d0a104f0d"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/orchard/ssms.tsv",
+          "role": "program_input",
+          "method": "orchard",
+          "bytes": 48967,
+          "sha256": "4737e912482457f2fb2406b5ee3d91e5971a6b314a2761d1992b57006388b522"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/pairtree/params.json",
+          "role": "archived_cluster",
+          "method": "pairtree",
+          "bytes": 7798,
+          "sha256": "8cee4d2921f571bd7950f79f39299b9becee614677a1b40ff9aa6d1d0a104f0d"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/pairtree/ssms.tsv",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 48967,
+          "sha256": "4737e912482457f2fb2406b5ee3d91e5971a6b314a2761d1992b57006388b522"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/phyclone_outliers/clusters.tsv.gz",
+          "role": "archived_cluster",
+          "method": "phyclone_outliers",
+          "bytes": 12074,
+          "sha256": "aad5f466c87838472ef06b63dc8a4666676c0b368cabce8787b374f754f1140a"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 165754,
+          "sha256": "40ca7e7d97d2a7617e104d898bc62fbb41839e0c9834d6c77716d7f14f944879"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.1/program_inputs/pyclone-vi/data.tsv",
+          "role": "archived_cluster",
+          "method": "pyclone-vi",
+          "bytes": 165754,
+          "sha256": "40ca7e7d97d2a7617e104d898bc62fbb41839e0c9834d6c77716d7f14f944879"
+        }
+      ],
+      "family_type": "model-violation",
+      "stratum": "copy-number-error",
+      "perturbation_level": "0.1",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ]
+    },
+    {
+      "panel_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+      "collection": "D1",
+      "unit": "Copy_Number_Error",
+      "case": "LTXSIM001_error_0.2",
+      "K": "",
+      "S": "",
+      "role": "qualification-amendment",
+      "selected_samples": [
+        "U_LTXSIM001_SU_T1.R1",
+        "U_LTXSIM001_SU_T1.R2",
+        "U_LTXSIM001_SU_T1.R3"
+      ],
+      "source_samples": [
+        "U_LTXSIM001_SU_T1.R1",
+        "U_LTXSIM001_SU_T1.R2",
+        "U_LTXSIM001_SU_T1.R3"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/conipher/LTXSIM001_TX.tsv",
+          "role": "program_input",
+          "method": "conipher",
+          "bytes": 287444,
+          "sha256": "5983f28c0f1cdb0bc433e5aeb5b65c3287d8aa8d0dcc823ec32804b124762974"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/fastBE/fastbe_input_mtx.txt",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 231,
+          "sha256": "db3487a18ce94d4318e23abc51331a587e50fa124e2e15b2d0a05d700c2f4a7d"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/fastBE/frequency_table.tsv",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 683,
+          "sha256": "dc86114daf9818d6177a228ef824d5d81d18804eecb9fa1501fd9d78e51e30ba"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/orchard/params.json",
+          "role": "archived_cluster",
+          "method": "orchard",
+          "bytes": 7800,
+          "sha256": "ef7f4daf440252ba33033104dc2067796b3a903e0ae3ddac8f71aaeccec62c99"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/orchard/ssms.tsv",
+          "role": "program_input",
+          "method": "orchard",
+          "bytes": 50560,
+          "sha256": "0f761d894f0b74aa7636a2ec3ff7a17da9b381a99d1dc3fb35ab566101c679f0"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/pairtree/params.json",
+          "role": "archived_cluster",
+          "method": "pairtree",
+          "bytes": 7800,
+          "sha256": "ef7f4daf440252ba33033104dc2067796b3a903e0ae3ddac8f71aaeccec62c99"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/pairtree/ssms.tsv",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 50560,
+          "sha256": "0f761d894f0b74aa7636a2ec3ff7a17da9b381a99d1dc3fb35ab566101c679f0"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/phyclone_outliers/clusters.tsv.gz",
+          "role": "archived_cluster",
+          "method": "phyclone_outliers",
+          "bytes": 11989,
+          "sha256": "b8a3eef387bc36806ee31e1f93d048f1f53543eb4abc4d5e840bcadb6c1c1950"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 165754,
+          "sha256": "3c70215bb191418a2d97a6cf6e11f92a9b1264e7369248b6bca59a5244c77ac0"
+        },
+        {
+          "relative_path": "Copy_Number_Error/data_archive/LTXSIM001_error_0.2/program_inputs/pyclone-vi/data.tsv",
+          "role": "archived_cluster",
+          "method": "pyclone-vi",
+          "bytes": 165754,
+          "sha256": "3c70215bb191418a2d97a6cf6e11f92a9b1264e7369248b6bca59a5244c77ac0"
+        }
+      ],
+      "family_type": "model-violation",
+      "stratum": "copy-number-error",
+      "perturbation_level": "0.2",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ]
+    },
+    {
+      "panel_id": "D1-Pairtree-sim_K100_S100_T1000_M10000_run1",
+      "collection": "D1",
+      "unit": "Pairtree",
+      "case": "sim_K100_S100_T1000_M10000_run1",
+      "K": "100",
+      "S": "100",
+      "role": "validation",
+      "selected_samples": [
+        "Sample 1",
+        "Sample 2",
+        "Sample 3",
+        "Sample 4",
+        "Sample 5",
+        "Sample 6",
+        "Sample 7",
+        "Sample 8",
+        "Sample 9",
+        "Sample 10",
+        "Sample 11",
+        "Sample 12",
+        "Sample 13",
+        "Sample 14",
+        "Sample 15",
+        "Sample 16",
+        "Sample 17",
+        "Sample 18",
+        "Sample 19",
+        "Sample 20",
+        "Sample 21",
+        "Sample 22",
+        "Sample 23",
+        "Sample 24",
+        "Sample 25",
+        "Sample 26",
+        "Sample 27",
+        "Sample 28",
+        "Sample 29",
+        "Sample 30",
+        "Sample 31",
+        "Sample 32",
+        "Sample 33",
+        "Sample 34",
+        "Sample 35",
+        "Sample 36",
+        "Sample 37",
+        "Sample 38",
+        "Sample 39",
+        "Sample 40",
+        "Sample 41",
+        "Sample 42",
+        "Sample 43",
+        "Sample 44",
+        "Sample 45",
+        "Sample 46",
+        "Sample 47",
+        "Sample 48",
+        "Sample 49",
+        "Sample 50",
+        "Sample 51",
+        "Sample 52",
+        "Sample 53",
+        "Sample 54",
+        "Sample 55",
+        "Sample 56",
+        "Sample 57",
+        "Sample 58",
+        "Sample 59",
+        "Sample 60",
+        "Sample 61",
+        "Sample 62",
+        "Sample 63",
+        "Sample 64",
+        "Sample 65",
+        "Sample 66",
+        "Sample 67",
+        "Sample 68",
+        "Sample 69",
+        "Sample 70",
+        "Sample 71",
+        "Sample 72",
+        "Sample 73",
+        "Sample 74",
+        "Sample 75",
+        "Sample 76",
+        "Sample 77",
+        "Sample 78",
+        "Sample 79",
+        "Sample 80",
+        "Sample 81",
+        "Sample 82",
+        "Sample 83",
+        "Sample 84",
+        "Sample 85",
+        "Sample 86",
+        "Sample 87",
+        "Sample 88",
+        "Sample 89",
+        "Sample 90",
+        "Sample 91",
+        "Sample 92",
+        "Sample 93",
+        "Sample 94",
+        "Sample 95",
+        "Sample 96",
+        "Sample 97",
+        "Sample 98",
+        "Sample 99",
+        "Sample 100"
+      ],
+      "source_samples": [
+        "Sample 1",
+        "Sample 2",
+        "Sample 3",
+        "Sample 4",
+        "Sample 5",
+        "Sample 6",
+        "Sample 7",
+        "Sample 8",
+        "Sample 9",
+        "Sample 10",
+        "Sample 11",
+        "Sample 12",
+        "Sample 13",
+        "Sample 14",
+        "Sample 15",
+        "Sample 16",
+        "Sample 17",
+        "Sample 18",
+        "Sample 19",
+        "Sample 20",
+        "Sample 21",
+        "Sample 22",
+        "Sample 23",
+        "Sample 24",
+        "Sample 25",
+        "Sample 26",
+        "Sample 27",
+        "Sample 28",
+        "Sample 29",
+        "Sample 30",
+        "Sample 31",
+        "Sample 32",
+        "Sample 33",
+        "Sample 34",
+        "Sample 35",
+        "Sample 36",
+        "Sample 37",
+        "Sample 38",
+        "Sample 39",
+        "Sample 40",
+        "Sample 41",
+        "Sample 42",
+        "Sample 43",
+        "Sample 44",
+        "Sample 45",
+        "Sample 46",
+        "Sample 47",
+        "Sample 48",
+        "Sample 49",
+        "Sample 50",
+        "Sample 51",
+        "Sample 52",
+        "Sample 53",
+        "Sample 54",
+        "Sample 55",
+        "Sample 56",
+        "Sample 57",
+        "Sample 58",
+        "Sample 59",
+        "Sample 60",
+        "Sample 61",
+        "Sample 62",
+        "Sample 63",
+        "Sample 64",
+        "Sample 65",
+        "Sample 66",
+        "Sample 67",
+        "Sample 68",
+        "Sample 69",
+        "Sample 70",
+        "Sample 71",
+        "Sample 72",
+        "Sample 73",
+        "Sample 74",
+        "Sample 75",
+        "Sample 76",
+        "Sample 77",
+        "Sample 78",
+        "Sample 79",
+        "Sample 80",
+        "Sample 81",
+        "Sample 82",
+        "Sample 83",
+        "Sample 84",
+        "Sample 85",
+        "Sample 86",
+        "Sample 87",
+        "Sample 88",
+        "Sample 89",
+        "Sample 90",
+        "Sample 91",
+        "Sample 92",
+        "Sample 93",
+        "Sample 94",
+        "Sample 95",
+        "Sample 96",
+        "Sample 97",
+        "Sample 98",
+        "Sample 99",
+        "Sample 100"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/conipher/conipher_tree_build_only_input.tsv",
+          "role": "program_input",
+          "method": "conipher",
+          "bytes": 85125908,
+          "sha256": "b0255e4917b611bfe1245db1d6ab84c26849a7e73f849e0494915f34abee9abc"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/fastBE/fastbe_input_mtx.txt",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 10500,
+          "sha256": "0ca8cdaa5fd002e40da11905b37dc6c912fa68bae0b5f5ce670c9093ac0661da"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/fastBE/frequency_table.tsv",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 29754,
+          "sha256": "321e9ab41240b141012acee53b0d1200d572baa3f843c787e4409bc998e621b2"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/orchard/params.json",
+          "role": "archived_cluster",
+          "method": "orchard",
+          "bytes": 90250,
+          "sha256": "34d5d45eecf125b99c72e20890feb8d4eb9e6d8e40c6209e6ca9e378d85f8fce"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/orchard/ssms.tsv",
+          "role": "program_input",
+          "method": "orchard",
+          "bytes": 11911897,
+          "sha256": "204b0d3846d55d221c7539a5f3a0de64fc85ef835e16fa31eee345715cc9561c"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/pairtree/corrected_ssms.tsv",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 11911897,
+          "sha256": "204b0d3846d55d221c7539a5f3a0de64fc85ef835e16fa31eee345715cc9561c"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/pairtree/rem_garb_params_corrected.json",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 90250,
+          "sha256": "34d5d45eecf125b99c72e20890feb8d4eb9e6d8e40c6209e6ca9e378d85f8fce"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/phyclone_outliers/clusters.tsv.gz",
+          "role": "archived_cluster",
+          "method": "phyclone_outliers",
+          "bytes": 2900930,
+          "sha256": "a610d379c20fa670762d56f3f012c9413ce762e34c3bf9777a99efda8ec73dd7"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 36414633,
+          "sha256": "a86ea02d80a3969533f62ac895920aa280692ef2c6a9b222e07552d4d6df84d9"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K100_S100_T1000_M10000_run1/program_inputs/pyclone-vi/data.tsv",
+          "role": "archived_cluster",
+          "method": "pyclone-vi",
+          "bytes": 36414633,
+          "sha256": "a86ea02d80a3969533f62ac895920aa280692ef2c6a9b222e07552d4d6df84d9"
+        }
+      ],
+      "family_type": "primary-clean",
+      "stratum": "pearsim/pairtree",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ]
+    },
+    {
+      "panel_id": "D1-Pairtree-sim_K30_S10_T1000_M3000_run1-first8",
+      "collection": "D1",
+      "unit": "Pairtree",
+      "case": "sim_K30_S10_T1000_M3000_run1",
+      "K": "30",
+      "S": "10",
+      "role": "hard-case",
+      "selected_samples": [
+        "Sample 1",
+        "Sample 2",
+        "Sample 3",
+        "Sample 4",
+        "Sample 5",
+        "Sample 6",
+        "Sample 7",
+        "Sample 8"
+      ],
+      "source_samples": [
+        "Sample 1",
+        "Sample 2",
+        "Sample 3",
+        "Sample 4",
+        "Sample 5",
+        "Sample 6",
+        "Sample 7",
+        "Sample 8",
+        "Sample 9",
+        "Sample 10"
+      ],
+      "sample_order": "first occurrence in archived input",
+      "source_files": [
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/conipher/conipher_tree_build_only_input.tsv",
+          "role": "program_input",
+          "method": "conipher",
+          "bytes": 2504632,
+          "sha256": "af3f7c2f4c883ac13fbd231bea2a53424af7e038386fa26dc59006d88eb70d83"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/fastBE/fastbe_input_mtx.txt",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 1050,
+          "sha256": "6927679ddac748a046c825c1c4c7961a0b713ae91df2506f07921405f0c95d8f"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/fastBE/frequency_table.tsv",
+          "role": "program_input",
+          "method": "fastBE",
+          "bytes": 2842,
+          "sha256": "27830503a1720d6010bcbfce2c4e07201b8ea4dd8289cdd7125372012ce992f0"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/orchard/params.json",
+          "role": "archived_cluster",
+          "method": "orchard",
+          "bytes": 26081,
+          "sha256": "9be0fbabee80cec9fbd3bd88f607a1f94675a1ba4dc55b11d0b80642e303982e"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/orchard/ssms.tsv",
+          "role": "program_input",
+          "method": "orchard",
+          "bytes": 394370,
+          "sha256": "a68ca8d6074c0f69cc97a80723d562a1072be5179c6bac60683912b43617fe3c"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/pairtree/corrected_ssms.tsv",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 394370,
+          "sha256": "a68ca8d6074c0f69cc97a80723d562a1072be5179c6bac60683912b43617fe3c"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/pairtree/rem_garb_params_corrected.json",
+          "role": "program_input",
+          "method": "pairtree",
+          "bytes": 26081,
+          "sha256": "9be0fbabee80cec9fbd3bd88f607a1f94675a1ba4dc55b11d0b80642e303982e"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/phyclone_outliers/clusters.tsv.gz",
+          "role": "archived_cluster",
+          "method": "phyclone_outliers",
+          "bytes": 87776,
+          "sha256": "5db718ff800910efdbdc28c417b452707c2d5ce6c291dc8c2e513f9e7cdcd995"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/phyclone_outliers/data.tsv",
+          "role": "program_input",
+          "method": "phyclone_outliers",
+          "bytes": 1064269,
+          "sha256": "a202678db6774de93b16f6cbeab1af743454a6c19a4ee5a957169d5622d64bef"
+        },
+        {
+          "relative_path": "Pairtree/data_archive/sim_K30_S10_T1000_M3000_run1/program_inputs/pyclone-vi/data.tsv",
+          "role": "archived_cluster",
+          "method": "pyclone-vi",
+          "bytes": 1064269,
+          "sha256": "a202678db6774de93b16f6cbeab1af743454a6c19a4ee5a957169d5622d64bef"
+        }
+      ],
+      "family_type": "primary-clean",
+      "stratum": "pearsim/pairtree",
+      "preprocessing_modes": [
+        "estimated-pyclone-vi",
+        "synthetic-oracle"
+      ]
+    }
+  ],
+  "outcomes": {
+    "phyclone": [
+      {
+        "case_id": "D1-CONIPHER_Noise-LTXSIM001",
+        "mode": "synthetic-oracle",
+        "reason": "oracle-truth-noise-exclusion",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-oracle-truth-noise-exclusion-D1-CONIPHER_Noise-LTXSIM001-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-estimated-pyclone-vi",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-estimated-pyclone-vi",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-estimated-pyclone-vi",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-estimated-pyclone-vi",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-Pairtree-sim_K100_S100_T1000_M10000_run1",
+        "mode": "synthetic-oracle",
+        "reason": "harmonized-cap-rerun",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-harmonized-cap-rerun-D1-Pairtree-sim_K100_S100_T1000_M10000_run1-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      },
+      {
+        "case_id": "D1-Pairtree-sim_K30_S10_T1000_M3000_run1-first8",
+        "mode": "synthetic-oracle",
+        "reason": "harmonized-cap-rerun",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "phyclone-harmonized-cap-rerun-D1-Pairtree-sim_K30_S10_T1000_M3000_run1-first8-synthetic-oracle",
+        "settings": {
+          "burnin": 100,
+          "num_iters": 500,
+          "num_chains": 1,
+          "seed_bundle": 1,
+          "purpose": "Correctness only; cannot recommend inference settings."
+        }
+      }
+    ],
+    "conipher": [
+      {
+        "case_id": "D1-CONIPHER_Noise-LTXSIM001",
+        "mode": "synthetic-oracle",
+        "reason": "oracle-truth-noise-exclusion",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-oracle-truth-noise-exclusion-D1-CONIPHER_Noise-LTXSIM001-synthetic-oracle",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-estimated-pyclone-vi",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-synthetic-oracle",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-estimated-pyclone-vi",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-synthetic-oracle",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-estimated-pyclone-vi",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-synthetic-oracle",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-estimated-pyclone-vi",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "conipher-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-synthetic-oracle",
+        "n_clusters_to_move": 5,
+        "path": "primary",
+        "settings": {
+          "ccf_buffer": 10,
+          "pval_cutoff": 0.01,
+          "use_boot": true,
+          "merge_clusters": true,
+          "correct_cpn_clusters": true,
+          "adjust_noisy_clusters": false,
+          "adjust_noisy_clusters_prop": 0.05,
+          "min_ccf": 0.01,
+          "min_cluster_size": 5,
+          "multi_trees": true,
+          "n_clusters_to_move": 5
+        }
+      }
+    ],
+    "pairtree": [
+      {
+        "case_id": "D1-CONIPHER_Noise-LTXSIM001",
+        "mode": "synthetic-oracle",
+        "reason": "oracle-truth-noise-exclusion",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-oracle-truth-noise-exclusion-D1-CONIPHER_Noise-LTXSIM001-synthetic-oracle",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-estimated-pyclone-vi",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-synthetic-oracle",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-estimated-pyclone-vi",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-synthetic-oracle",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-estimated-pyclone-vi",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-synthetic-oracle",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-estimated-pyclone-vi",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "pairtree-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-synthetic-oracle",
+        "settings": {
+          "parallel": 1,
+          "tree_chains": 1,
+          "trees_per_chain": 3000,
+          "burnin": 0.3333333333,
+          "thinned_frac": 1,
+          "phi_fitter": "projection",
+          "phi_iterations": 10000,
+          "sort_by_llh": true,
+          "gamma": 0.7,
+          "zeta": 0.7,
+          "iota": 0.7
+        }
+      }
+    ],
+    "orchard": [
+      {
+        "case_id": "D1-CONIPHER_Noise-LTXSIM001",
+        "mode": "synthetic-oracle",
+        "reason": "oracle-truth-noise-exclusion",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-oracle-truth-noise-exclusion-D1-CONIPHER_Noise-LTXSIM001-synthetic-oracle",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-estimated-pyclone-vi",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-synthetic-oracle",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-estimated-pyclone-vi",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-synthetic-oracle",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-estimated-pyclone-vi",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-synthetic-oracle",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-estimated-pyclone-vi",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "orchard-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-synthetic-oracle",
+        "settings": {
+          "num_cpu_cores": 1,
+          "num_instances": 1,
+          "beam_width": 1,
+          "expansion_factor": 1,
+          "branching_factor": 20,
+          "max_placements": 10,
+          "node_order": "fsum",
+          "force_monoprimary": false,
+          "ignore_zero_probs": false,
+          "rescale_depth": false,
+          "model": "sbs",
+          "debug": false
+        }
+      }
+    ],
+    "fastbe": [
+      {
+        "case_id": "D1-CONIPHER_Noise-LTXSIM001",
+        "mode": "synthetic-oracle",
+        "reason": "oracle-truth-noise-exclusion",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-oracle-truth-noise-exclusion-D1-CONIPHER_Noise-LTXSIM001-synthetic-oracle",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-estimated-pyclone-vi",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.1_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.1_run0-synthetic-oracle",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-estimated-pyclone-vi",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-FS-CRP_Loss-loss_prop_0.2_run0",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-FS-CRP_Loss-loss_prop_0.2_run0-synthetic-oracle",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-estimated-pyclone-vi",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.1",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.1-synthetic-oracle",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "estimated-pyclone-vi",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-estimated-pyclone-vi",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      },
+      {
+        "case_id": "D1-Copy_Number_Error-LTXSIM001_error_0.2",
+        "mode": "synthetic-oracle",
+        "reason": "positive-perturbation",
+        "bundle": 1,
+        "phase": "amendment",
+        "label": "qualification-amendment",
+        "same_seed_repeat": false,
+        "inference_seconds": 900,
+        "extraction_seconds": 300,
+        "expected_failure": null,
+        "repeat": 1,
+        "amendment_id": "fastbe-positive-perturbation-D1-Copy_Number_Error-LTXSIM001_error_0.2-synthetic-oracle",
+        "settings": {
+          "threads": 1,
+          "assigned_root": 0,
+          "beam_width": -1
+        }
+      }
+    ]
+  },
+  "caps": {
+    "inference_seconds": 900,
+    "extraction_seconds": 300,
+    "memory": "6g",
+    "cpus": 1
+  },
+  "budget": {
+    "preprocessing_cpu_hours": 1,
+    "tools": {
+      "phyclone": 3.6666666666666665,
+      "conipher": 3.0,
+      "pairtree": 3.0,
+      "orchard": 3.0,
+      "fastbe": 3.0
+    }
+  },
+  "records": "runs/qualification_amendments_results.json",
+  "historical_records": "Original panel manifests and qualification records remain unchanged; amendments are reported separately.",
+  "restricted_artifacts": "Canonical, derived and execution artifacts remain under ignored data/ and runs/; D3 is excluded from amendments."
+}

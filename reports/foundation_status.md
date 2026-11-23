@@ -1,6 +1,6 @@
 # Foundation Status: prepare-benchmark-environments-and-data
 
-Generated 2026-11-20T22:11:45+00:00 by `scripts/foundation_status.py`.
+Generated 2026-11-22T03:37:26+00:00 by `scripts/foundation_status.py`.
 
 ## Software versions
 
@@ -22,7 +22,7 @@ Locked package sets live in `envs/<image>/lock/` (`requirements.txt`/`conda-expl
 
 | Image | Run | Exit | Inputs unchanged | Elapsed (s) | Peak RSS (MiB) | CPUs | Emulated | Seed |
 |---|---|---|---|---|---|---|---|---|
-| `inspect` | `inspect-readers` | 0 | True | 1.97 | 149 | 1 | True | None |
+| `inspect` | `inspect-readers` | 0 | True | 1.95 | 148 | 1 | True | None |
 | `pairtree` | `pairtree-example` | 0 | True | 29.97 | 369 | 1 | True | 1 |
 | `pairtree` | `clustervars-example` | 0 | True | 28.96 | 331 | 1 | True | 1 |
 | `conipher` | `conipher-example` | 0 | True | 45.42 | 245 | 1 | True | 1 |
@@ -37,6 +37,11 @@ Locked package sets live in `envs/<image>/lock/` (`requirements.txt`/`conda-expl
 | `tracerx-sim` | `tracerx-sim-example-b` | 0 | True | 2.7 | 198 | 1 | True | 1 |
 
 > Timings above were measured under linux/amd64 emulation on an Apple Silicon development host. They validate installation only and must not be used to set resource limits, B, or per-cell tumour counts.
+
+## Upstream licence confirmation
+
+- **fastBE**: requested 2026-11-21 (America/Chicago) via [GitHub upstream issue](https://github.com/raphael-group/fastBE/issues/2); awaiting_written_confirmation. Image and derived artifacts remain local-only pending written confirmation.
+- **pearsim**: requested 2026-11-21 (America/Chicago) via [GitHub upstream issue](https://github.com/morrislab/pearsim/issues/1); awaiting_written_confirmation. Image and derived artifacts remain local-only pending written confirmation.
 
 ## Dataset acquisition
 
