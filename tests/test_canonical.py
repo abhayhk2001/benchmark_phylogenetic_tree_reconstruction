@@ -23,6 +23,15 @@ def fixture():
 
 
 class CanonicalTests(unittest.TestCase):
+    def test_native_support_stays_bounded_when_weights_accumulate_roundoff(self):
+        tree = {"root": "root", "parents": {"parent": "root", "child": "parent"},
+                "assignments": {"a": "parent", "b": "child"}, "weight": 0.05}
+        rows = list(c.weighted_pair_rows("ab", [tree] * 20, clusters={}, excluded={},
+            run_id="roundoff", mode="synthetic-oracle", identity="native_support", normalization="weighted"))
+        self.assertEqual(rows[0]["a_ancestor_b"], 1.0)
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(c.write_pairs(Path(directory) / "pairs.tsv.gz", rows)["resolved_coverage"], 1.0)
+
     def test_count_boundaries(self):
         for field, value in (("alt_counts", -1), ("ref_counts", 2.5), ("depth", 11), ("alt_counts", True)):
             with self.subTest(field=field, value=value):

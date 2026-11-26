@@ -19,9 +19,10 @@ from run_phyclone import verify_artifact
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def cluster_frequency_matrix(metadata, observations, partition, *, excluded=None, mode="estimated-pyclone-vi"):
+def cluster_frequency_matrix(metadata, observations, partition, *, excluded=None, mode="estimated-pyclone-vi", input_policy="v1"):
     """Return a selected-sample matrix and provenance; never read evaluation data."""
     c.validate_case(metadata, observations)
+    c.require_policy(input_policy, metadata)
     universe, samples = metadata["universe"]["mutations"], metadata["universe"]["samples"]
     reference = (c.partition_exclusions(observations, excluded, mode) if excluded is not None
                  else c.exclusions(observations))
@@ -29,9 +30,10 @@ def cluster_frequency_matrix(metadata, observations, partition, *, excluded=None
                for m, value in reference.items()}
     if set(partition) - set(universe) or (set(universe) - set(dropped)) - set(partition):
         raise AdapterError("partition does not cover eligible mutations", "preprocessing_failure")
+    estimate_row, _ = derived_inputs.estimators(input_policy)
     estimates = {}
     for row in observations:
-        value = derived_inputs.estimate(row)
+        value = estimate_row(row)
         estimates[row["mutation_id"], row["sample_id"]] = value
         if value["reason"]:
             item = dropped.setdefault(row["mutation_id"], {"stage": "preprocessing", "reasons": []})
@@ -59,9 +61,10 @@ def cluster_frequency_matrix(metadata, observations, partition, *, excluded=None
     return matrix, info
 
 
-def prepare(case_dir, mode, panel, *, root=ROOT):
+def prepare(case_dir, mode, panel, *, root=ROOT, input_policy="v1"):
     case_dir, root = Path(case_dir), Path(root)
     metadata, observations = c.read_case(case_dir)
+    c.require_policy(input_policy, metadata)
     case_id = metadata["case_id"]
     entries = [*panel["cases"], {"panel_id": "D3-selected", "preprocessing_modes": [c.MODES[0]]}]
     entry = next((entry for entry in entries if entry["panel_id"] == case_id), None)
@@ -72,16 +75,19 @@ def prepare(case_dir, mode, panel, *, root=ROOT):
         raise AdapterError("undeclared shared partition", "preprocessing_failure")
     if declared.get("status") == "unsupported_input":
         raise AdapterError("historical noise-oracle outcome; use the amendment panel", "unsupported_input")
-    shared = root / "data/derived" / case_id / mode / "bundle-1"
-    if not (shared / "artifact.json").exists() or c.sha256(shared / "artifact.json") != declared["artifact_sha256"]:
+    shared = root / c.policy_root("derived", input_policy) / case_id / mode / "bundle-1"
+    if not (shared / "artifact.json").exists():
         raise AdapterError("shared partition differs from declared hash", "preprocessing_failure")
     provenance = verify_artifact(shared, case_dir, mode)
+    if c.sha256(shared / "artifact.json") != declared["artifact_sha256"]:
+        raise AdapterError("shared partition differs from declared hash", "preprocessing_failure")
     dropped = json.loads((shared / "exclusions.json").read_text())
     dropped = c.partition_exclusions(observations, dropped, mode)
     rows = prep.table(shared / "clusters.tsv")
     partition = prep.cluster_assignments(rows, {row["mutation_id"] for row in rows},
                                          metadata["universe"]["samples"])
-    matrix, info = cluster_frequency_matrix(metadata, observations, partition, excluded=dropped, mode=mode)
+    matrix, info = cluster_frequency_matrix(metadata, observations, partition, excluded=dropped,
+                                            mode=mode, input_policy=input_policy)
     mappings = [{"kind": "root", "export_id": "0", "canonical_id": "artificial_root"}]
     mappings += [{"kind": "cluster", "export_id": column, "canonical_id": cluster}
                  for cluster, column in info["cluster_columns"].items()]
@@ -97,6 +103,7 @@ def prepare(case_dir, mode, panel, *, root=ROOT):
     info.update(schema_version=1, case_id=case_id, preprocessing_mode=mode, seed_bundle=1,
         estimator=derived_inputs.ESTIMATOR, shared_partition=str(shared.relative_to(root)),
         shared_artifact_sha256=c.sha256(shared / "artifact.json"), canonical_hashes=provenance["canonical_hashes"])
+    info.update(c.policy_fields(input_policy))
     info["files"] = {name: hashlib.sha256(value.encode()).hexdigest() for name, value in payload.items()}
     payload["artifact.json"] = json.dumps(info, indent=2, sort_keys=True, allow_nan=False) + "\n"
     output = shared / "fastbe"
@@ -155,6 +162,8 @@ def export_pairs(case_dir, prepared, native_dir, output, run_id, *, tree=None):
     artifact = json.loads((Path(prepared) / "artifact.json").read_text())
     if artifact["case_id"] != metadata["case_id"]:
         raise AdapterError("prepared artifact belongs to another case")
+    policy = c.input_policy(metadata)
+    c.require_policy(policy, artifact)
     tree = read_native(prepared, native_dir) if tree is None else tree
     if (tree["root"] != "0" or tree["count"] != 1
             or tree["assignments"] != artifact["input_clusters"]):
@@ -165,7 +174,8 @@ def export_pairs(case_dir, prepared, native_dir, output, run_id, *, tree=None):
     coverage = c.write_pairs(output / "representative_pairs.tsv.gz", c.pair_rows(
         metadata["universe"]["mutations"], [tree], clusters=artifact["input_clusters"],
         excluded=artifact["exclusions"], run_id=run_id, mode=artifact["preprocessing_mode"],
-        identity="representative", normalization="fastbe_singleton_best_fit"), deterministic=True)
+        identity="representative", normalization="fastbe_singleton_best_fit"), deterministic=True,
+        input_policy=policy, artifacts=(metadata, artifact))
     (output / "canonical_tree.json").write_text(json.dumps(tree, indent=2, sort_keys=True) + "\n")
     summary = {"representative_coverage": coverage, "representative_signature": sorted(tree["parents"].items()),
         "normalization": "fastbe_singleton_best_fit", "native_support": "not_applicable",
@@ -178,10 +188,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", required=True)
     parser.add_argument("--mode", required=True, choices=c.MODES)
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES, default="v1")
     args = parser.parse_args(argv)
     panel = json.loads((ROOT / "manifests/fastbe_panel.json").read_text())
     fastbe_panel.check(panel, ROOT)
-    print(prepare(ROOT / "data/canonical" / args.case, args.mode, panel))
+    if args.input_policy == "v2":
+        import input_policy_panel
+        panel = input_policy_panel.load_effective("fastbe", ROOT)
+    print(prepare(ROOT / c.policy_root("canonical", args.input_policy) / args.case,
+                  args.mode, panel, input_policy=args.input_policy))
 
 
 if __name__ == "__main__":

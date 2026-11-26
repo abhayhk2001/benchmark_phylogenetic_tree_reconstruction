@@ -40,6 +40,8 @@ class CaseFailure(ValueError):
 
 def verify_artifact(directory, case_dir, mode):
     artifact = json.loads((directory / "artifact.json").read_text())
+    metadata = json.loads((case_dir / "metadata.json").read_text())
+    c.require_policy(c.input_policy(metadata), artifact)
     required_files = {"data.tsv", "clusterer.tsv", "clusters.tsv", "exclusions.json", "id_mapping.tsv"}
     if (artifact["preprocessing_mode"] != mode or artifact["case_id"] != case_dir.name
             or directory.name != f"bundle-{artifact['seed_bundle']}"):
@@ -69,7 +71,7 @@ def classify(record):
 
 def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stage="inference"):
     record_path = ROOT / "runs" / run_id / "execution.json"
-    limit = (panel["budget"][f"amendment_{stage}_seconds"] if phase == "amendment"
+    limit = (panel["budget"][f"{phase}_{stage}_seconds"] if phase in ("amendment", "input-policy-v2")
              else panel["budget"][f"{phase}_safety_limit_seconds"])
     if phase == "validation":
         limit = 900 if stage == "inference" else 300
@@ -85,7 +87,9 @@ def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stag
             record_phase = record.get("settings", {}).get("phase")
             if record_phase is None and record["run_id"].startswith("cluster-"):
                 record_phase = "validation"
-            if record_phase == phase and (phase != "amendment" or record["run_id"].startswith("phyclone-")):
+            if (record_phase == phase and record.get("settings", {}).get("input_policy", "v1")
+                    == settings.get("input_policy", "v1")
+                    and (phase not in ("amendment", "input-policy-v2") or record["run_id"].startswith("phyclone-"))):
                 spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
         if spent + cpus * limit > panel["budget"][f"{phase}_cpu_hours"] * 3600:
             raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
@@ -142,28 +146,37 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False):
     if naive:
         tag += "-naive"
     run_id = f"phyclone-{case_id}-{mode}-{tag}"
+    policy = panel.get("input_policy", "v1")
+    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    prepared = None
+    if policy == "v2":
+        import input_policy_panel
+        prepared = input_policy_panel.verify_inputs(panel, "phyclone", case_id, mode, ROOT)
+        if phase == "pilot":
+            run_id += "-input-policy-v2"
     result_dir = ROOT / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "variant": variant,
               "run_id": run_id, "seed": seed, "naive": naive, "failure_class": None}
     metadata, assignments = None, {}
-    artifact_dir = ROOT / "data/derived" / case_id / mode / f"bundle-{bundle}"
+    artifact_dir = prepared or ROOT / "data/derived" / case_id / mode / f"bundle-{bundle}"
     try:
         try:
-            metadata, observations = c.read_case(ROOT / "data/canonical" / case_id)
+            metadata, observations = c.read_case(case_dir)
         except (OSError, KeyError, ValueError) as exc:
             raise CaseFailure("unsupported_input", "canonical case is missing or invalid; universe unavailable") from exc
         dropped = c.exclusions(observations)
         if not artifact_dir.exists():
-            prep.prepare(ROOT / "data/canonical" / case_id, mode, panel, bundle=bundle, root=ROOT)
-        artifact = verify_artifact(artifact_dir, ROOT / "data/canonical" / case_id, mode)
+            prep.prepare(case_dir, mode, panel, bundle=bundle, root=ROOT)
+        artifact = verify_artifact(artifact_dir, case_dir, mode)
         dropped = c.partition_exclusions(observations, json.loads((artifact_dir / "exclusions.json").read_text()), mode)
         assignments = prep.cluster_assignments(prep.table(artifact_dir / "clusters.tsv"),
             set(metadata["universe"]["mutations"]) - set(dropped), metadata["universe"]["samples"])
         settings = settings_for(panel, variant, mode, naive)
         settings.update(cluster_sha256=c.sha256(artifact_dir / "clusters.tsv"),
                         preprocessing_artifact_sha256=c.sha256(artifact_dir / "artifact.json"),
-                        data_sha256=c.sha256(artifact_dir / "data.tsv"), seed_bundle=bundle, phase=phase)
+                        data_sha256=c.sha256(artifact_dir / "data.tsv"), seed_bundle=bundle, phase=phase,
+                        **c.policy_fields(policy))
         inp = f"/inputs/{artifact_dir.name}"
         command = ["phyclone", "run", "-i", f"{inp}/data.tsv", "-c", f"{inp}/clusters.tsv", "-o", "/out/trace.h5", "--seed", str(seed)]
         for key in ("burnin", "num_iters", "num_chains", "thin", "density", "precision", "grid_size", "num_particles",
@@ -185,7 +198,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False):
         summary_output = execute(panel, phase, run_id + "-summaries", [output, artifact_dir, ROOT / "scripts/phyclone_trace.py"],
                                  summary_command, settings, None, 1, stage="extraction")
         result["native_summary"] = native.summarize(summary_output, metadata["universe"]["mutations"], assignments,
-            dropped, run_id, mode, result_dir / "pairs")
+            dropped, run_id, mode, result_dir / "pairs", input_policy=policy, artifacts=(metadata, artifact))
         result["failure_class"] = result["native_summary"]["failure_class"]
         result["preprocessing_artifact_sha256"] = settings["preprocessing_artifact_sha256"]
         result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "summaries")]
@@ -201,9 +214,10 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False):
             pairs_dir.mkdir(exist_ok=True)
             result["failure_coverage"] = c.write_pairs(pairs_dir / "failed.tsv.gz",
                 c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded=dropped, run_id=run_id,
-                            mode=mode, identity="run_failed", denominator=1))
+                            mode=mode, identity="run_failed", denominator=1), input_policy=policy, artifacts=(metadata,))
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "summaries")
                                     if (ROOT / "runs" / f"{run_id}-{stage}" / "execution.json").exists()]
+    result.update(c.policy_fields(policy))
     (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result
@@ -221,7 +235,12 @@ def main(argv=None):
     parser.add_argument("phase", choices=("validation", "pilot", "amendment"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
     args = parser.parse_args(argv)
+    if args.input_policy is None:
+        args.input_policy = "v2" if args.phase == "pilot" else "v1"
+    if args.input_policy == "v2" and args.phase != "pilot":
+        parser.error("use input_policy_panel.py run for v2 requalification")
     if args.phase == "amendment":
         import amendments_panel
         selection = [value for case in (args.case or []) for value in ("--case", case)]
@@ -230,6 +249,12 @@ def main(argv=None):
         return amendments_panel.main(["run", "--tool", "phyclone", *selection])
     panel = json.loads((ROOT / "manifests/phyclone_panel.json").read_text())
     phyclone_panel.check(panel, ROOT)
+    if args.phase == "pilot" and args.input_policy == "v2":
+        import input_policy_panel
+        try:
+            panel = input_policy_panel.load_pilot("phyclone", ROOT, args.case, args.mode)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
         return 2
@@ -252,13 +277,15 @@ def main(argv=None):
                 results.append(run_case(panel, entry, "estimated-pyclone-vi", panel["validation_variant"], naive=True))
     else:
         for entry in entries:
-            if entry["panel_id"] not in panel["pilot_variants"]["cases"]:
+            if (entry["panel_id"] not in panel["pilot_variants"]["cases"]
+                    or args.mode not in (None, "estimated-pyclone-vi")):
                 continue
             for bundle, chains, effort in itertools.product(panel["pilot_variants"]["seed_bundles"],
                     panel["pilot_variants"]["num_chains"], panel["pilot_variants"]["iterations"]):
                 results.append(run_case(panel, entry, "estimated-pyclone-vi",
                     {"seed_bundle": bundle, "num_chains": chains, "burnin": effort["burnin"], "num_iters": effort["num_iters"]}, phase="pilot"))
-    destination = ROOT / "runs" / f"phyclone_{args.phase}_results.json"
+    policy_suffix = "_input_policy_v2" if args.input_policy == "v2" else ""
+    destination = ROOT / "runs" / f"phyclone_{args.phase}{policy_suffix}_results.json"
     destination.write_text(json.dumps(results, indent=2) + "\n")
     return int(any(result["failure_class"] for result in results))
 

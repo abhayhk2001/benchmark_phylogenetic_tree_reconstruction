@@ -24,6 +24,46 @@ REASONS = ("excluded", "lost_or_outlier", "run_failed")
 ORACLE_TRUTH_NOISE = "oracle_truth_noise"
 MODES = ("estimated-pyclone-vi", "synthetic-oracle", "archived-hgsoc-study",
          "clustervars-sensitivity")
+INPUT_POLICIES = ("v1", "v2")
+
+
+def policy_fields(policy):
+    if policy == "v1":
+        return {}
+    if policy == "v2":
+        return {"input_policy": "v2", "cn_policy": "nearest_integer", "estimator": "multiplicity_aware"}
+    raise ValueError("unknown input policy")
+
+
+def input_policy(artifact):
+    """Read the policy, treating unlabelled frozen artifacts as v1."""
+    field = artifact.get("field_provenance", {}).get("cn_policy", {}).get("rule")
+    if field is not None:
+        policies = {"exclude_fractional": "v1", "nearest_integer": "v2"}
+        if field not in policies:
+            raise ValueError("unknown canonical copy-number policy")
+        if (artifact.get("input_policy", policies[field]) != policies[field]
+                or artifact.get("cn_policy", field) != field):
+            raise ValueError("input policy mismatch in canonical provenance")
+        return policies[field]
+    policy = artifact.get("input_policy", "v1")
+    if any(artifact.get(key) != value for key, value in policy_fields(policy).items()):
+        raise ValueError("input policy mismatch in artifact labels")
+    if policy == "v1" and (artifact.get("cn_policy", "exclude_fractional") != "exclude_fractional"
+            or artifact.get("estimator", "one_copy") not in ("one_copy", "one-mutant-copy-observed-frequency-v1")):
+        raise ValueError("input policy mismatch in historical artifact labels")
+    return policy
+
+
+def require_policy(policy, *artifacts):
+    if any(input_policy(artifact) != policy for artifact in artifacts):
+        raise ValueError(f"input policy mismatch: expected {policy}")
+
+
+def policy_root(kind, policy):
+    if kind not in ("canonical", "derived") or policy not in INPUT_POLICIES:
+        raise ValueError("unknown input policy or artifact kind")
+    return Path("data") / (kind if policy == "v1" else f"{kind}-v2")
 
 
 def sha256(path):
@@ -91,7 +131,7 @@ def validate_case(metadata, observations):
                 if not {"missing_cn", "unsupported_cn"}.intersection(row["eligibility_reasons"]):
                     fail(field, "missing without CN reason")
             elif type(value) is not int or value < 0:
-                fail(field, "must be a nonnegative integer; never round copy number")
+                fail(field, "must be a nonnegative integer")
         if row["major_cn"] is not None and row["minor_cn"] is not None and row["major_cn"] < row["minor_cn"]:
             fail("major_cn", "less than minor_cn")
         if not row["chrom"] or type(row["position"]) is not int or row["position"] < 0:
@@ -267,8 +307,13 @@ def _pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity,
                     else:
                         state = "separate_branches"
                     mass[state] += tree[mass_field]
+            unresolved = sum(mass[r] for r in REASONS)
+            if mass_field == "weight":
+                # Naive bucket addition can exceed the accurately summed total by roundoff.
+                mass = {state: min(value, denominator) for state, value in mass.items()}
+                unresolved = min(unresolved, denominator)
             templates[key] = {**{s: mass[s] / denominator for s in STATES},
-                "unresolved": sum(mass[r] for r in REASONS) / denominator,
+                "unresolved": unresolved / denominator,
                 **{f"unresolved_{r}": mass[r] / denominator for r in REASONS},
                 "unresolved_reason": ";".join(r for r in REASONS if mass[r]),
                 "run_id": run_id, "preprocessing_mode": mode, "identity": identity,
@@ -278,7 +323,10 @@ def _pair_rows(universe, trees, *, clusters, excluded, run_id, mode, identity,
 
 
 
-def write_pairs(path, rows, *, deterministic=False):
+def write_pairs(path, rows, *, deterministic=False, input_policy="v1", artifacts=()):
+    if input_policy not in INPUT_POLICIES:
+        raise ValueError("unknown input policy")
+    require_policy(input_policy, *artifacts)
     path = Path(path)
     opener = gzip.open if path.suffix == ".gz" else open
     count, resolved, forced, forced_resolved, inferred_retained = 0, 0.0, 0, 0.0, 0
@@ -293,6 +341,10 @@ def write_pairs(path, rows, *, deterministic=False):
             f = stack.enter_context(opener(path, "wt", newline="", **compression))
         writer = None
         for row in rows:
+            if row.get("input_policy", input_policy) != input_policy:
+                raise ValueError("input policy mismatch in pair rows")
+            if input_policy == "v2":
+                row = {**row, "input_policy": input_policy}
             supports = tuple(row[s] for s in STATES) + (row["unresolved"],)
             reason_mass = tuple(row[f"unresolved_{r}"] for r in REASONS)
             mass_key = (*supports, *reason_mass, row["unresolved_reason"])
@@ -321,4 +373,5 @@ def write_pairs(path, rows, *, deterministic=False):
             "inferred_coverage": (resolved - forced_resolved) / (count - forced) if count != forced else None,
             "inferred_denominator_zero": count == forced,
             "inferred_retained_pairs": inferred_retained,
-            "inferred_retained_denominator_zero": inferred_retained == 0}
+            "inferred_retained_denominator_zero": inferred_retained == 0,
+            **policy_fields(input_policy)}

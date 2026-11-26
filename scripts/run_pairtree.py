@@ -51,7 +51,8 @@ def execute(panel, phase, stage, run_id, inputs, command, settings, seed, cpus=1
         spent = 0.0
         for prior in (ROOT / "runs").glob(f"{TOOL}-*/execution.json"):
             record = json.loads(prior.read_text())
-            if record.get("settings", {}).get("phase") == phase:
+            if record.get("settings", {}).get("phase") == phase and (
+                    record.get("settings", {}).get("input_policy", "v1") == settings.get("input_policy", "v1")):
                 spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
         if spent + cpus * limit > budget[f"{phase}_cpu_hours"] * 3600:
             raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
@@ -179,6 +180,14 @@ def run_case(panel, job, phase="validation"):
     seed = next(row[TOOL] for row in panel["seed_bundles"] if row["bundle"] == bundle)
     tag = f"c{native_settings['tree_chains']}-t{native_settings['trees_per_chain']}"
     run_id = f"{TOOL}-{case_id}-{mode}-{phase}-b{bundle}-{tag}" + ("-repeat" if job.get("same_seed_repeat") else "")
+    policy = panel.get("input_policy", "v1")
+    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    prepared = None
+    if policy == "v2":
+        import input_policy_panel
+        prepared = input_policy_panel.verify_inputs(panel, "pairtree", case_id, mode, ROOT)
+        if phase == "pilot":
+            run_id += "-input-policy-v2"
     result_dir = ROOT / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "job": job,
@@ -186,15 +195,15 @@ def run_case(panel, job, phase="validation"):
         "variant_label": job["label"], "stage_outcomes": {"inference": "not_started", "extraction": "not_started"}}
     metadata, assignments, exclusions = None, {}, {}
     try:
-        metadata, observations = c.read_case(ROOT / "data/canonical" / case_id)
+        metadata, observations = c.read_case(case_dir)
         exclusions = c.exclusions(observations)
-        prepared = adapter.prepare(ROOT / "data/canonical" / case_id, mode, panel, root=ROOT)
+        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=ROOT)
         artifact = json.loads((prepared / "artifact.json").read_text())
         assignments, exclusions = artifact["input_clusters"], artifact["exclusions"]
         result["input_artifact_sha256"] = c.sha256(prepared / "artifact.json")
         result["input_file_hashes"] = {name: c.sha256(prepared / name) for name in ("inputs.ssm", "inputs.params.json")}
         settings = {**native_settings, "phase": phase, "preprocessing_mode": mode, "seed_bundle": bundle,
-            "input_artifact_sha256": result["input_artifact_sha256"]}
+            "input_artifact_sha256": result["input_artifact_sha256"], **c.policy_fields(policy)}
         command = native_command(f"/inputs/{prepared.name}/inputs.ssm", f"/inputs/{prepared.name}/inputs.params.json",
             "/out/results.npz", native_settings, seed)
         result["stage_outcomes"]["inference"] = "started"
@@ -203,7 +212,7 @@ def run_case(panel, job, phase="validation"):
         result["stage_outcomes"]["extraction"] = "started"
         native = extract(panel, phase, run_id, output, settings)
         result["stage_outcomes"]["extraction"] = "validated"
-        result["native_summary"] = adapter.export_pairs(ROOT / "data/canonical" / case_id, prepared, native,
+        result["native_summary"] = adapter.export_pairs(case_dir, prepared, native,
             result_dir / "pairs", run_id, tool=TOOL)
         result["failure_class"] = result["native_summary"].get("failure_class")
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -221,9 +230,10 @@ def run_case(panel, job, phase="validation"):
             pairs.mkdir(exist_ok=True)
             result["failure_coverage"] = c.write_pairs(pairs / "failed.tsv.gz",
                 c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded=exclusions,
-                    run_id=run_id, mode=mode, identity="run_failed", denominator=1))
+                    run_id=run_id, mode=mode, identity="run_failed", denominator=1), input_policy=policy, artifacts=(metadata,))
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "extraction")
         if (ROOT / "runs" / f"{run_id}-{stage}/execution.json").exists()]
+    result.update(c.policy_fields(policy))
     (result_dir / "result.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     print(f"{case_id} {mode} {phase} b{bundle} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result
@@ -242,7 +252,12 @@ def main(argv=None):
     parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
     args = parser.parse_args(argv)
+    if args.input_policy is None:
+        args.input_policy = "v2" if args.phase == "pilot" else "v1"
+    if args.input_policy == "v2" and args.phase != "pilot":
+        parser.error("use input_policy_panel.py run for v2 requalification")
     if args.phase == "amendment":
         import amendments_panel
         selection = [value for case in (args.case or []) for value in ("--case", case)]
@@ -254,6 +269,12 @@ def main(argv=None):
     if args.phase == "example-parity":
         example_parity(panel)
         return 0
+    if args.phase == "pilot" and args.input_policy == "v2":
+        import input_policy_panel
+        try:
+            panel = input_policy_panel.load_pilot("pairtree", ROOT, args.case, args.mode)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
         return 2
@@ -264,7 +285,8 @@ def main(argv=None):
         parser.error("undeclared pairtree case/mode combination")
     jobs = [job for job in jobs if (not args.case or job["case_id"] in args.case) and (not args.mode or job["mode"] == args.mode)]
     results = [run_case(panel, job, args.phase) for job in jobs]
-    (ROOT / "runs" / f"{TOOL}_{args.phase}_results.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
+    policy_suffix = "_input_policy_v2" if args.input_policy == "v2" else ""
+    (ROOT / "runs" / f"{TOOL}_{args.phase}{policy_suffix}_results.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
     return int(any(result["failure_class"] for result in results))
 
 

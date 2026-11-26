@@ -55,7 +55,8 @@ def execute(panel, phase, stage, run_id, inputs, command, settings, seed):
         spent = 0.0
         for prior in (ROOT / "runs").glob("conipher-*/execution.json"):
             record = json.loads(prior.read_text())
-            if record.get("settings", {}).get("phase") == phase:
+            if record.get("settings", {}).get("phase") == phase and (
+                    record.get("settings", {}).get("input_policy", "v1") == settings.get("input_policy", "v1")):
                 spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
         if spent + cpus * limit > budget[f"{phase}_cpu_hours"] * 3600:
             raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
@@ -217,6 +218,14 @@ def run_case(panel, job, phase="validation"):
     seed = next(row["conipher"] for row in panel["seed_bundles"] if row["bundle"] == bundle)
     tag = f"{phase}-b{bundle}-m{effort}-{path}" + ("-repeat" if job.get("same_seed_repeat") else "")
     run_id = f"conipher-{case_id}-{mode}-{tag}"
+    policy = panel.get("input_policy", "v1")
+    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    prepared = None
+    if policy == "v2":
+        import input_policy_panel
+        prepared = input_policy_panel.verify_inputs(panel, "conipher", case_id, mode, ROOT)
+        if phase == "pilot":
+            run_id += "-input-policy-v2"
     result_dir = ROOT / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "job": job,
@@ -225,15 +234,15 @@ def run_case(panel, job, phase="validation"):
         "stage_outcomes": {"inference": "not_started", "extraction": "not_started"}}
     metadata, assignments = None, {}
     try:
-        metadata, _ = c.read_case(ROOT / "data/canonical" / case_id)
+        metadata, _ = c.read_case(case_dir)
         if path == "direct":
             require_parity()
-        prepared = adapter.prepare(ROOT / "data/canonical" / case_id, mode, panel, root=ROOT)
+        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=ROOT)
         artifact = json.loads((prepared / "artifact.json").read_text())
         assignments = artifact["input_clusters"]
         settings = {**panel["conipher_settings"], "n_clusters_to_move": effort,
             "phase": phase, "preprocessing_mode": mode, "execution_path": path, "seed_bundle": bundle,
-            "input_artifact_sha256": c.sha256(prepared / "artifact.json")}
+            "input_artifact_sha256": c.sha256(prepared / "artifact.json"), **c.policy_fields(policy)}
         native_settings = {k: settings[k] for k in DEFAULTS}
         prefix = artifact.get("prefix", "BMK")
         command = r_command(f"/inputs/{prepared.name}/input.tsv", prefix, native_settings, seed, path)
@@ -247,7 +256,7 @@ def run_case(panel, job, phase="validation"):
         result["stage_outcomes"]["extraction"] = "started"
         native = extract(panel, phase, run_id, output, settings)
         result["stage_outcomes"]["extraction"] = "validated"
-        result["native_summary"] = adapter.export_pairs(ROOT / "data/canonical" / case_id, prepared,
+        result["native_summary"] = adapter.export_pairs(case_dir, prepared,
             native, result_dir / "pairs", run_id)
         result["failure_class"] = result["native_summary"].get("failure_class")
         result["input_artifact_sha256"] = settings["input_artifact_sha256"]
@@ -266,11 +275,12 @@ def run_case(panel, job, phase="validation"):
             pairs.mkdir(exist_ok=True)
             result["failure_coverage"] = c.write_pairs(pairs / "failed.tsv.gz",
                 c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded={},
-                    run_id=run_id, mode=mode, identity="run_failed", denominator=1))
+                    run_id=run_id, mode=mode, identity="run_failed", denominator=1), input_policy=policy, artifacts=(metadata,))
     logs = [ROOT / "runs" / f"{run_id}-inference/meta" / name for name in ("stdout.log", "stderr.log")]
     result["search_limit_warning"] = any("Restricting number of clusters" in p.read_text(errors="replace") for p in logs if p.exists())
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "extraction")
         if (ROOT / "runs" / f"{run_id}-{stage}/execution.json").exists()]
+    result.update(c.policy_fields(policy))
     (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result
@@ -289,7 +299,12 @@ def main(argv=None):
     parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
     args = parser.parse_args(argv)
+    if args.input_policy is None:
+        args.input_policy = "v2" if args.phase == "pilot" else "v1"
+    if args.input_policy == "v2" and args.phase != "pilot":
+        parser.error("use input_policy_panel.py run for v2 requalification")
     if args.phase == "amendment":
         import amendments_panel
         selection = [value for case in (args.case or []) for value in ("--case", case)]
@@ -301,6 +316,12 @@ def main(argv=None):
     if args.phase == "example-parity":
         example_parity(panel)
         return 0
+    if args.phase == "pilot" and args.input_policy == "v2":
+        import input_policy_panel
+        try:
+            panel = input_policy_panel.load_pilot("conipher", ROOT, args.case, args.mode)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
         return 2
@@ -313,7 +334,8 @@ def main(argv=None):
     jobs = [job for job in jobs if (not args.case or job["case_id"] in args.case)
             and (not args.mode or job["mode"] == args.mode)]
     results = [run_case(panel, job, args.phase) for job in jobs]
-    (ROOT / "runs" / f"conipher_{args.phase}_results.json").write_text(json.dumps(results, indent=2) + "\n")
+    policy_suffix = "_input_policy_v2" if args.input_policy == "v2" else ""
+    (ROOT / "runs" / f"conipher_{args.phase}{policy_suffix}_results.json").write_text(json.dumps(results, indent=2) + "\n")
     return int(any(result["failure_class"] for result in results))
 
 

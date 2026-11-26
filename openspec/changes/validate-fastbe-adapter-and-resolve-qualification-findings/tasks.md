@@ -93,6 +93,8 @@
   - failures, runtime, allocated and measured CPU-hours, and peak memory.
 
   Recommend settings or state why none can be made. Leave this task unchecked if only emulated evidence exists.
+
+  Run the native pilot with `--input-policy v2` after the input-policy panel is built and verified.
 - [x] 4.3 Implement `scripts/fastbe_reports.py` and write `reports/fastbe_adapter_validation.md`, `reports/fastbe_pilot.md` and `reports/qualification_amendments.md`, each with a reproduction command. Verify with unit tests and a regeneration check that the reports:
   - regenerate exactly from the saved records;
   - state that fastBE native support is not applicable;

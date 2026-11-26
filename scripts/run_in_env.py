@@ -209,7 +209,9 @@ def main(argv=None) -> int:
         record["container_cleanup_exit_status"] = cleanup_exit_status
         if cleanup_error:
             record["container_cleanup_error"] = cleanup_error
-    (run_dir / "execution.json").write_text(json.dumps(record, indent=2, allow_nan=False))
+    staged_record = run_dir / ".execution.json.tmp"
+    staged_record.write_text(json.dumps(record, indent=2, allow_nan=False))
+    staged_record.replace(run_dir / "execution.json")
     status = "ok" if exit_status == 0 and record["inputs"]["unchanged"] else "FAILED"
     print(f"[{status}] {args.run_id}: exit={exit_status} elapsed={timing.get('elapsed_seconds')}s "
           f"peak_rss={timing.get('peak_rss_kib')}KiB emulated={record['emulated']} -> {run_dir}/execution.json")

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 from pathlib import Path
 import sys
@@ -18,6 +18,7 @@ import phyclone_panel
 
 ROOT = Path(__file__).resolve().parent.parent
 MISSING = {"", "NA", "NaN", "nan", "None"}
+CN_POLICIES = ("nearest_integer", "exclude_fractional")
 
 
 def integer(value, context):
@@ -105,7 +106,27 @@ def pearsim(entry, root):
     }
 
 
-def native_table(entry, root):
+def project_cn(record, row, context, fields):
+    original = {field: row[field] for field in fields}
+    alleles = []
+    for field, raw in original.items():
+        try:
+            value = Decimal(str(raw))
+        except InvalidOperation as exc:
+            raise ValueError(f"{context}:{field}: invalid copy number {raw!r}") from exc
+        if not value.is_finite() or value < 0:
+            raise ValueError(f"{context}:{field}: copy number must be finite and nonnegative: {raw!r}")
+        alleles.append(value)
+    # Round half up for nonnegative decimals, without first rounding their sum with 0.5.
+    projected = [int(value.to_integral_value(rounding=ROUND_HALF_UP)) for value in alleles]
+    if alleles != projected:
+        record["provenance"].update(cn_projection="nearest_integer", original_cn_values=original)
+        if not any(projected):
+            record["eligibility_reasons"].append("zero_total_cn")
+    return max(projected), min(projected)
+
+
+def native_table(entry, root, cn_policy):
     fscrp = entry["unit"] == "FS-CRP_Loss"
     path = input_path(entry, root, "phyclone_outliers", "data.tsv") if fscrp else input_path(entry, root, "conipher")
     source = source_name(path, root)
@@ -123,20 +144,26 @@ def native_table(entry, root):
                 chrom, position = row["chrom"], row["coord"]
                 ref, alt, depth = row["ref_counts"], row["alt_counts"], None
                 major, minor, normal = row["major_cn"], row["minor_cn"], row["normal_cn"]
+                if cn_policy == "nearest_integer":
+                    major, minor = project_cn(record, row, context, ("major_cn", "minor_cn"))
                 purity = row["tumour_content"]
             else:
                 chrom, position = row["CHR"], row["POS"]
                 record.update(ref_allele=row["REF"], alt_allele=row["ALT"])
                 ref, alt, depth = row["REF_COUNT"], row["VAR_COUNT"], row["DEPTH"]
-                try:
-                    a, b = (integer(row[field], f"{context}:{field}") for field in ("COPY_NUMBER_A", "COPY_NUMBER_B"))
-                    if a < 0 or b < 0:
-                        raise ValueError("negative copy number")
-                    major, minor = max(a, b), min(a, b)
-                except ValueError:
-                    major = minor = None
-                    record["eligibility_reasons"].append("unsupported_cn")
-                    record["provenance"]["unsupported_cn_values"] = {field: row[field] for field in ("COPY_NUMBER_A", "COPY_NUMBER_B")}
+                fields = ("COPY_NUMBER_A", "COPY_NUMBER_B")
+                if cn_policy == "nearest_integer":
+                    major, minor = project_cn(record, row, context, fields)
+                else:
+                    try:
+                        a, b = (integer(row[field], f"{context}:{field}") for field in fields)
+                        if a < 0 or b < 0:
+                            raise ValueError("negative copy number")
+                        major, minor = max(a, b), min(a, b)
+                    except ValueError:
+                        major = minor = None
+                        record["eligibility_reasons"].append("unsupported_cn")
+                        record["provenance"]["unsupported_cn_values"] = {field: row[field] for field in fields}
                 normal = 2
                 if chrom not in {str(i) for i in range(1, 23)}:
                     raise ValueError(f"{context}: normal_cn=2 mapping requires an autosome")
@@ -157,7 +184,12 @@ def native_table(entry, root):
                 record["ref_counts"], record["alt_counts"] = integer(ref, f"{context}:ref"), integer(alt, f"{context}:alt")
                 record["depth"] = record["ref_counts"] + record["alt_counts"] if depth is None else integer(depth, f"{context}:depth")
             observations.append(record)
-    cn_rule = "direct integer major_cn/minor_cn/normal_cn" if fscrp else "major=max(COPY_NUMBER_A,COPY_NUMBER_B), minor=min(...); fractional/negative CN is unsupported with original values in row provenance; normal=2 for supported autosomes; never round"
+    if cn_policy == "nearest_integer":
+        alleles = "major_cn/minor_cn" if fscrp else "COPY_NUMBER_A/COPY_NUMBER_B"
+        normal_rule = "direct integer normal_cn" if fscrp else "normal=2 for supported autosomes"
+        cn_rule = f"project {alleles} per allele with floor(x+0.5), then order major >= minor; {normal_rule}"
+    else:
+        cn_rule = "direct integer major_cn/minor_cn/normal_cn" if fscrp else "major=max(COPY_NUMBER_A,COPY_NUMBER_B), minor=min(...); fractional/negative CN is unsupported with original values in row provenance; normal=2 for supported autosomes; never round"
     return observations, {
         "counts": (source, "direct ref_counts/alt_counts; depth=sum" if fscrp else "direct REF_COUNT/VAR_COUNT/DEPTH"),
         "coordinates": (source, "direct chrom/coord; alleles unavailable" if fscrp else "direct CHR/POS/REF/ALT"),
@@ -234,7 +266,9 @@ def evaluation_records(entry, root):
     return evaluation
 
 
-def load_entry(entry, root=ROOT):
+def load_entry(entry, root=ROOT, *, cn_policy=None):
+    if cn_policy is not None and cn_policy not in CN_POLICIES:
+        raise ValueError(f"unknown CN policy: {cn_policy!r}")
     root = Path(root)
     hashes = {}
     for item in entry["source_files"]:
@@ -243,7 +277,8 @@ def load_entry(entry, root=ROOT):
         if digest != item["sha256"]:
             raise ValueError(f"{entry['panel_id']}: input hash mismatch: {item['relative_path']}")
         hashes[source_name(path, root)] = digest
-    observations, rules = pearsim(entry, root) if entry["unit"] == "Pairtree" else native_table(entry, root)
+    observations, rules = (pearsim(entry, root) if entry["unit"] == "Pairtree"
+                           else native_table(entry, root, cn_policy))
     mutations = complete_grid(entry, observations)
     provenance = {}
     for field in canonical.OBS_FIELDS:
@@ -271,8 +306,20 @@ def load_entry(entry, root=ROOT):
     metadata["loading_summary"] = {"observations": len(observations), "mutations": len(mutations),
                                    "unsupported_cn_observations": len(unsupported),
                                    "unsupported_cn_mutations": len({row["mutation_id"] for row in unsupported})}
+    if cn_policy is not None:
+        provenance["cn_policy"] = {"source": "scripts/load_cases.py", "rule": cn_policy}
+        projected = [row for row in observations if "cn_projection" in row["provenance"]]
+        metadata["loading_summary"].update(projected_cn_observations=len(projected),
+            projected_cn_mutations=len({row["mutation_id"] for row in projected}))
     canonical.validate_case(metadata, observations)
     evaluation = evaluation_records(entry, root)
+    if cn_policy == "nearest_integer":
+        evaluation["reference_context"] = {
+            "case_id": entry["panel_id"], "dataset": entry["collection"], "unit": entry["unit"],
+            "patient_id": str(entry.get("patient", entry["case"])), "tumour_id": entry["case"],
+            "configuration": entry.get("configuration"), "mutation_ids": mutations,
+            "input_policy": canonical.input_policy(metadata),
+        }
     return metadata, observations, evaluation
 
 
@@ -282,9 +329,12 @@ def main(argv=None):
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--case", action="append")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--cn-policy", choices=CN_POLICIES)
     args = parser.parse_args(argv)
     manifest_path = args.manifest or args.root / "manifests/phyclone_panel.json"
-    output = args.output or args.root / "data/canonical"
+    default_outputs = {None: "data/canonical", "nearest_integer": "data/canonical-v2",
+                       "exclude_fractional": "data/canonical-v2/sensitivities/exclude_fractional"}
+    output = args.output or args.root / default_outputs[args.cn_policy]
     manifest = json.loads(manifest_path.read_text())
     entries = manifest["cases"]
     if args.case:
@@ -293,10 +343,15 @@ def main(argv=None):
             parser.error(f"unknown panel cases: {sorted(unknown)}")
         entries = [entry for entry in entries if entry["panel_id"] in args.case]
     for entry in entries:
-        metadata, observations, evaluation = load_entry(entry, args.root)
+        metadata, observations, evaluation = load_entry(entry, args.root, cn_policy=args.cn_policy)
         canonical.write_case(output / entry["panel_id"], metadata, observations, evaluation)
+        projection_summary = ""
+        if args.cn_policy is not None:
+            summary = metadata["loading_summary"]
+            projection_summary = (f"; projected CN for {summary['projected_cn_observations']} observations"
+                                  f" across {summary['projected_cn_mutations']} mutations")
         print(f"{entry['panel_id']}: {len(metadata['universe']['mutations'])} mutations x "
-              f"{len(entry['selected_samples'])} samples; {len(observations)} observations")
+              f"{len(entry['selected_samples'])} samples; {len(observations)} observations{projection_summary}")
     return 0
 
 

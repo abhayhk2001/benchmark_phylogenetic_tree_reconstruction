@@ -159,7 +159,8 @@ def _read(path):
         raise NativeOutputError(f"missing or unreadable native artifact {Path(path).name}") from exc
 
 
-def summarize(native_dir, universe, clusters, excluded, run_id, mode, output_dir):
+def summarize(native_dir, universe, clusters, excluded, run_id, mode, output_dir, *,
+              input_policy="v1", artifacts=()):
     """Return aggregate validation/coverage after writing MAP, consensus and support.
 
     Partial trace representations retain the full declared denominator. They are
@@ -265,7 +266,8 @@ def summarize(native_dir, universe, clusters, excluded, run_id, mode, output_dir
         results[identity] = write_pairs(
             output_dir / f"{identity}_pairs.tsv.gz",
             pair_rows(universe, ensemble, clusters=clusters, excluded=excluded, run_id=run_id, mode=mode,
-                      identity=identity, denominator=denominator if identity == "native_support" else 1))
+                      identity=identity, denominator=denominator if identity == "native_support" else 1),
+            input_policy=input_policy, artifacts=artifacts)
     summary = {"failure_class": "incomplete_uncertainty_extraction" if represented < denominator else None,
                "denominator": denominator, "represented_samples": represented,
                "support_semantics": trace["normalization"], "map_type": trace["map_type"],

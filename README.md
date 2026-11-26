@@ -62,7 +62,7 @@ python3 -I scripts/load_cases.py
 python3 -I scripts/load_d3.py             # inspect image; identifiers stay local
 python3 -I scripts/run_phyclone.py validation
 python3 -I scripts/phyclone_reports.py
-python3 -I scripts/run_phyclone.py pilot  # requires native x86-64 Linux
+python3 -I scripts/run_phyclone.py pilot --input-policy v2  # requires native x86-64 Linux
 openspec validate validate-phyclone-adapters-and-pilot --strict
 ```
 
@@ -88,7 +88,7 @@ python3 -I scripts/conipher_crosscheck.py
 python3 -I scripts/run_conipher.py example-parity
 python3 -I scripts/conipher_checks.py
 python3 -I scripts/run_conipher.py validation
-python3 -I scripts/run_conipher.py pilot  # requires native x86-64 Linux
+python3 -I scripts/run_conipher.py pilot --input-policy v2  # requires native x86-64 Linux
 python3 -I scripts/conipher_reports.py
 openspec validate validate-conipher-adapters-and-pilot --strict
 ```
@@ -116,8 +116,8 @@ python3 -I scripts/run_pairtree.py example-parity
 python3 -I scripts/run_orchard.py example-parity
 python3 -I scripts/run_pairtree.py validation
 python3 -I scripts/run_orchard.py validation
-python3 -I scripts/run_pairtree.py pilot  # requires native x86-64 Linux
-python3 -I scripts/run_orchard.py pilot   # requires native x86-64 Linux
+python3 -I scripts/run_pairtree.py pilot --input-policy v2  # requires native x86-64 Linux
+python3 -I scripts/run_orchard.py pilot --input-policy v2   # requires native x86-64 Linux
 python3 -I scripts/pairtree_orchard_reports.py
 openspec validate validate-pairtree-orchard-adapters-and-pilot --strict
 ```
@@ -158,7 +158,7 @@ python3 -I scripts/run_fastbe.py example-parity
 python3 -I scripts/run_fastbe.py validation
 python3 -I scripts/amendments_panel.py check
 python3 -I scripts/amendments_panel.py run
-python3 -I scripts/run_fastbe.py pilot  # requires native x86-64 Linux
+python3 -I scripts/run_fastbe.py pilot --input-policy v2  # requires native x86-64 Linux
 python3 -I scripts/fastbe_reports.py
 python3 -I scripts/fastbe_reports.py --check
 openspec validate validate-fastbe-adapter-and-resolve-qualification-findings --strict
@@ -193,8 +193,30 @@ Licence requests were submitted on 2026-11-21 (America/Chicago) for
 [fastBE](https://github.com/raphael-group/fastBE/issues/2) and
 [pearsim](https://github.com/morrislab/pearsim/issues/1). Written confirmation and
 the 12-job native fastBE pilot remain open; the change stays active. All five
-native pilots, multiplicity/fractional-CN decisions and the settings freeze remain
-open; B = 100 and 20–30 tumours per cell remain provisional.
+native pilots and the full-benchmark settings freeze remain open; B = 100 and 20–30 tumours per cell remain provisional.
+
+## Shared input policy and evaluation
+
+The [v2 manifest](manifests/input_policy_v2.json) pins additive qualification
+inputs under the [shared input policy](docs/input_policy.md). The
+[reference rules](docs/reference_semantics.md) and
+[metric definitions](docs/evaluation_metrics.md) specify the evaluation-only
+inputs and scorer. Requalification status is in the
+[input-policy report](reports/input_policy_amendment.md).
+
+```sh
+python3 -I scripts/input_policy_panel.py prepare  # rebuild ignored v2 inputs from local frozen inputs if needed
+python3 -I scripts/input_policy_panel.py check --verify-artifacts
+python3 -I scripts/input_policy_panel.py run --workers 4
+python3 -I scripts/input_policy_panel.py report
+python3 -I scripts/evaluate.py smoke-panel
+openspec validate freeze-shared-input-policy-and-build-evaluation-core --strict
+```
+
+Native pilot commands above verify their v2 inputs before execution. The
+reference tables and any qualification score output are kept in ignored local
+paths. The input-policy report records input diagnostics, coverage and
+execution resources.
 
 ## Restrictions
 

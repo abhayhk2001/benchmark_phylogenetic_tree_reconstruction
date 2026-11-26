@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
+import derived_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -85,17 +86,24 @@ def oracle_rows(evaluation, mutations, *, excluded=None):
 
 def wrapped(root, image, run_id, inputs, command, settings, seed, panel):
     amendment = panel.get("amendment", False)
-    if amendment:
-        settings = {**settings, "phase": "amendment-preprocessing"}
+    v2 = panel.get("input_policy") == "v2"
+    stage = "input-policy-v2-preprocessing" if v2 else "amendment-preprocessing" if amendment else None
+    if stage:
+        settings = {**settings, "phase": stage}
     spent = 0.0
     for path in (root / "runs").glob("*/execution.json"):
         record = json.loads(path.read_text())
-        matches = (record.get("settings", {}).get("phase") == "amendment-preprocessing" if amendment
-                   else record["run_id"].startswith(("cluster-", "phyclone-")) and "-pilot-" not in record["run_id"])
+        phase = record.get("settings", {}).get("phase")
+        matches = (phase == stage if stage else
+                   phase != "input-policy-v2-preprocessing"
+                   and record["run_id"].startswith(("cluster-", "phyclone-"))
+                   and "-pilot-" not in record["run_id"])
         if matches:
             spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
-    reserve = panel["budget"]["amendment_preprocessing_seconds" if amendment else "validation_safety_limit_seconds"]
-    budget = panel["budget"]["amendment_preprocessing_cpu_hours" if amendment else "validation_cpu_hours"]
+    reserve = panel["budget"][f"{stage}_seconds" if v2 else
+                              "amendment_preprocessing_seconds" if amendment else "validation_safety_limit_seconds"]
+    budget = panel["budget"][f"{stage}_cpu_hours" if v2 else
+                             "amendment_preprocessing_cpu_hours" if amendment else "validation_cpu_hours"]
     if spent + reserve > budget * 3600:
         raise PreprocessingError("validation CPU-hour budget cannot fund next clustering job")
     args = [sys.executable, "-I", str(root / "scripts/run_in_env.py"), "--image", image,
@@ -115,7 +123,7 @@ def wrapped(root, image, run_id, inputs, command, settings, seed, panel):
     return root / "runs" / run_id / "out", str(execution.relative_to(root))
 
 
-def sensitivity_inputs(observations, samples, output):
+def sensitivity_inputs(observations, samples, output, *, input_policy="v1"):
     by_mutation = {}
     for row in observations:
         by_mutation.setdefault(row["mutation_id"], {})[row["sample_id"]] = row
@@ -124,9 +132,11 @@ def sensitivity_inputs(observations, samples, output):
         export_id = f"s{i}"
         mapping[export_id] = mutation
         ordered = [by_mutation[mutation][sample] for sample in samples]
-        # Sensitivity assumption: one mutant copy per affected cancer cell.
-        omega = [r["purity"] / (r["purity"] * (r["major_cn"] + r["minor_cn"])
-                 + (1 - r["purity"]) * r["normal_cn"]) for r in ordered]
+        if input_policy == "v2":
+            omega = [derived_inputs.omega_multiplicity(row)["omega"] for row in ordered]
+        else:
+            omega = [r["purity"] / (r["purity"] * (r["major_cn"] + r["minor_cn"])
+                     + (1 - r["purity"]) * r["normal_cn"]) for r in ordered]
         rows.append({"id": export_id, "name": mutation,
                      "var_reads": ",".join(str(r["alt_counts"]) for r in ordered),
                      "total_reads": ",".join(str(r["depth"]) for r in ordered),
@@ -137,11 +147,12 @@ def sensitivity_inputs(observations, samples, output):
     return mapping
 
 
-def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
+def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT, input_policy="v1"):
     metadata, observations = c.read_case(case_dir)
+    c.require_policy(input_policy, metadata)
     if mode not in metadata["preprocessing_modes"]:
         raise PreprocessingError(f"mode {mode} is not declared for this case")
-    output = root / "data/derived" / metadata["case_id"] / mode / f"bundle-{bundle}"
+    output = root / c.policy_root("derived", input_policy) / metadata["case_id"] / mode / f"bundle-{bundle}"
     if output.exists():
         raise PreprocessingError(f"{output} exists; retain provenance rather than overwrite")
     dropped = c.exclusions(observations)
@@ -154,6 +165,17 @@ def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
         mutations -= set(dropped)
     if not mutations:
         raise PreprocessingError("no supported mutations remain after pre-run exclusions")
+    reused = None
+    if input_policy == "v2" and mode == "estimated-pyclone-vi":
+        from run_phyclone import verify_artifact
+
+        old_case = root / c.policy_root("canonical", "v1") / metadata["case_id"]
+        old_partition = root / c.policy_root("derived", "v1") / metadata["case_id"] / mode / output.name
+        if old_case.exists() and (old_partition / "artifact.json").exists():
+            old_metadata, old_observations = c.read_case(old_case)
+            old_mutations = set(old_metadata["universe"]["mutations"]) - set(c.exclusions(old_observations))
+            if old_mutations == mutations:
+                reused = verify_artifact(old_partition, old_case, mode)
     payload = c.input_bytes(metadata, observations)
     if mode == "synthetic-oracle" and any(c.ORACLE_TRUTH_NOISE in value["reasons"] for value in dropped.values()):
         lines = list(csv.DictReader(payload.decode().splitlines(), delimiter="\t"))
@@ -173,15 +195,21 @@ def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
     execution, settings, prevalence = None, {}, None
     if mode == "estimated-pyclone-vi":
         settings = panel["clustering_settings"][mode]
-        run_id = f"cluster-{metadata['case_id']}-{mode}-b{bundle}"
-        native, execution = wrapped(root, "pyclone-vi", run_id, [output],
-            ["sh", "-c", 'pyclone-vi fit -i "$1" -o /out/clusters.h5 -c "$2" -d beta-binomial -r "$3" --seed "$4" && '
-             'pyclone-vi write-results-file -i /out/clusters.h5 -o /out/clusters.tsv', "cluster",
-             f"/inputs/{output.name}/clusterer.tsv", str(settings["num_clusters"]),
-             str(settings["num_restarts"]), str(seed["pyclone_vi"])],
-            {**settings, "preprocessing_mode": mode, "input_sha256": c.sha256(output / "data.tsv")},
-            seed["pyclone_vi"], panel)
-        rows = table(native / "clusters.tsv")
+        if reused:
+            rows = table(old_partition / "clusters.tsv")
+            execution = reused["execution_record"]
+        else:
+            run_id = f"cluster-{metadata['case_id']}-{mode}-b{bundle}"
+            if input_policy == "v2":
+                run_id += "-input-policy-v2"
+            native, execution = wrapped(root, "pyclone-vi", run_id, [output],
+                ["sh", "-c", 'pyclone-vi fit -i "$1" -o /out/clusters.h5 -c "$2" -d beta-binomial -r "$3" --seed "$4" && '
+                 'pyclone-vi write-results-file -i /out/clusters.h5 -o /out/clusters.tsv', "cluster",
+                 f"/inputs/{output.name}/clusterer.tsv", str(settings["num_clusters"]),
+                 str(settings["num_restarts"]), str(seed["pyclone_vi"])],
+                {**settings, "preprocessing_mode": mode, "input_sha256": c.sha256(output / "data.tsv")},
+                seed["pyclone_vi"], panel)
+            rows = table(native / "clusters.tsv")
         prevalence = "PyClone-VI estimated from selected-biopsy counts, purity, and CN only"
     elif mode == "synthetic-oracle":
         rows = oracle
@@ -195,9 +223,11 @@ def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
         prevalence = "archived HGSOC study-cluster cellular_prevalence (separate study mode)"
     elif mode == "clustervars-sensitivity":
         kept = [r for r in observations if r["mutation_id"] in mutations]
-        mapping = sensitivity_inputs(kept, samples, output)
+        mapping = sensitivity_inputs(kept, samples, output, input_policy=input_policy)
         settings = panel["clustering_settings"][mode]
         run_id = f"cluster-{metadata['case_id']}-{mode}-b{bundle}"
+        if input_policy == "v2":
+            run_id += "-input-policy-v2"
         native, execution = wrapped(root, "pairtree", run_id, [output],
             ["clustervars", "--seed", str(seed["clustervars"]), "--parallel", "1", "--chains", "1",
              "--iterations", str(settings["iterations"]), f"/inputs/{output.name}/sensitivity.ssm",
@@ -227,6 +257,9 @@ def prepare(case_dir, mode, panel, *, bundle=1, root=ROOT):
         "outlier_configuration": "assign-loss-prob" if prevalence else "global-outlier-prob-0.001",
         "observation_allowlist": list(c.INPUT_FIELDS),
         "files": {p.name: {"sha256": c.sha256(p), "preprocessing_mode": mode} for p in sorted(output.iterdir()) if p.is_file()}}
+    artifact.update(c.policy_fields(input_policy))
+    if reused:
+        artifact["reused_partition_sha256"] = c.sha256(old_partition / "artifact.json")
     (output / "artifact.json").write_text(json.dumps(artifact, indent=2) + "\n")
     return output
 
@@ -265,10 +298,19 @@ def main(argv=None):
     parser.add_argument("--case", required=True)
     parser.add_argument("--mode", required=True, choices=c.MODES)
     parser.add_argument("--bundle", type=int, default=1, choices=range(1, 6))
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES, default="v1")
     args = parser.parse_args(argv)
     panel = json.loads((ROOT / "manifests/phyclone_panel.json").read_text())
     try:
-        output = prepare(ROOT / "data/canonical" / args.case, args.mode, panel, bundle=args.bundle)
+        if args.input_policy == "v2":
+            import input_policy_panel
+            if args.bundle != 1:
+                parser.error("the v2 panel declares bundle-1 input partitions")
+            panel = input_policy_panel.load_effective("phyclone", ROOT)
+            output = input_policy_panel.verify_inputs(panel, "phyclone", args.case, args.mode, ROOT)
+        else:
+            output = prepare(ROOT / c.policy_root("canonical", "v1") / args.case, args.mode, panel,
+                             bundle=args.bundle)
     except (ValueError, OSError, KeyError) as exc:
         print(f"preprocessing failed: {type(exc).__name__}; inspect local artifacts", file=sys.stderr)
         return 1

@@ -25,5 +25,7 @@
 ## 5. Pilot and Hand-off
 
 - [ ] 5.1 On native x86-64 Linux (`emulated: false`), run the representative and hard cases with the declared seed, chain, and iteration variants. Record runtime, CPU effort, peak RSS, failures, MAP and relationship variation (cluster-forced and inferred separately), and convergence diagnostics, and recommend PhyClone settings. Leave this task unchecked if only emulated evidence exists
+
+  Run the native pilot with `--input-policy v2` after the input-policy panel is built and verified.
 - [x] 5.2 Write `reports/phyclone_adapter_validation.md` and `reports/phyclone_pilot.md` with a reproduction command. Verify that the reports separate adapter correctness, inference stability, and full-benchmark readiness, list B = 100 and 20–30 tumours per cell as provisional, and contain no D3 identifiers
 - [x] 5.3 Integration check: run all unit tests (`python3 -I -m unittest discover -s tests`, including the existing acquisition suite) and `openspec validate validate-phyclone-adapters-and-pilot --strict`. Confirm that restricted data and derived tables are absent from tracked or distributable paths

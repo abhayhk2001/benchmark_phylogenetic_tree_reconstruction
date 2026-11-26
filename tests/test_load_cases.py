@@ -100,7 +100,7 @@ class LoadCasesTests(unittest.TestCase):
         for field in set(original[0]["field_provenance"]) - generic_fields:
             self.assertEqual(original[0]["field_provenance"][field], amended[0]["field_provenance"][field])
 
-    def conipher(self, *, d2=False):
+    def conipher(self, *, d2=False, cn=("2.0", "3.0")):
         entry = self.entry("p2_wgs" if d2 else "CONIPHER_No-Noise", ["a", "b"], collection="D2" if d2 else "D1")
         if d2:
             entry.update(patient="2", configuration="WGS")
@@ -108,8 +108,8 @@ class LoadCasesTests(unittest.TestCase):
         for mutation, sample in (("m1", "a"), ("m2", "b")):
             rows.append({"mutation_id": mutation, "SAMPLE": ("PREFIX_" if d2 else "") + sample,
                          "CHR": "2", "POS": "20" if mutation == "m1" else "30", "REF": "A", "ALT": "T",
-                         "REF_COUNT": "9", "VAR_COUNT": "1", "DEPTH": "10", "COPY_NUMBER_A": "2.0",
-                         "COPY_NUMBER_B": "3.0", "ACF": "0.5", "CCF_PHYLO": "999", "CLUSTER": "secret"})
+                         "REF_COUNT": "9", "VAR_COUNT": "1", "DEPTH": "10", "COPY_NUMBER_A": cn[0],
+                         "COPY_NUMBER_B": cn[1], "ACF": "0.5", "CCF_PHYLO": "999", "CLUSTER": "secret"})
         self.source(entry, "conipher", "input.tsv", rows)
         self.evaluation(entry, {"nodes": [{"id": 1, "snvs": ["m1", "m2"]}], "edges": []})
         return entry
@@ -147,29 +147,96 @@ class LoadCasesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "input hash mismatch"):
             load_cases.load_entry(entry, self.root)
 
-    def test_fractional_counts_or_cn_are_never_rounded(self):
+    def test_integer_parser_rejects_fractional_or_nonfinite_values(self):
         for value in ("1.5", "NaN", "inf"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 load_cases.integer(value, "case/mutation/sample:field")
         self.assertEqual(load_cases.integer("2.0", "major_cn"), 2)
 
     def test_fractional_conipher_cn_is_explicitly_excluded(self):
-        entry = self.conipher()
-        source = entry["source_files"][0]
-        path = self.root / "data/extracted/D1" / source["relative_path"]
-        with path.open() as fh:
-            rows = list(csv.DictReader(fh, delimiter="\t"))
-        rows[0]["COPY_NUMBER_B"] = "1.91"
-        write_tsv(path, rows)
-        source["sha256"] = canonical.sha256(path)
-        meta, obs, _ = load_cases.load_entry(entry, self.root)
+        entry = self.conipher(cn=("2.0", "1.91"))
+        meta, obs, _ = load_cases.load_entry(entry, self.root, cn_policy="exclude_fractional")
         excluded = next(row for row in obs if row["mutation_id"] == "m1" and row["status"] == "measured")
         self.assertIsNone(excluded["major_cn"])
         self.assertIsNone(excluded["minor_cn"])
         self.assertIn("unsupported_cn", excluded["eligibility_reasons"])
         self.assertEqual(excluded["provenance"]["unsupported_cn_values"]["COPY_NUMBER_B"], "1.91")
-        self.assertEqual(meta["loading_summary"]["unsupported_cn_mutations"], 1)
+        self.assertEqual(meta["loading_summary"]["unsupported_cn_mutations"], 2)
+        self.assertEqual(meta["field_provenance"]["cn_policy"]["rule"], "exclude_fractional")
         self.assertIn("unsupported_cn", canonical.exclusions(obs)["m1"]["reasons"])
+
+    def test_nearest_integer_projects_each_allele_then_reorders(self):
+        for cn, expected in ((("2.21", "1.79"), (2, 2)),
+                             (("0.49", "1.5"), (2, 0)),
+                             (("0.2", "0.49"), (0, 0))):
+            with self.subTest(cn=cn):
+                entry = self.conipher(cn=cn)
+                meta, obs, _ = load_cases.load_entry(entry, self.root, cn_policy="nearest_integer")
+                measured = next(row for row in obs if row["status"] == "measured")
+                self.assertEqual((measured["major_cn"], measured["minor_cn"]), expected)
+                self.assertEqual(measured["eligibility_reasons"], [] if expected[0] else ["zero_total_cn"])
+                self.assertEqual(measured["provenance"]["cn_projection"], "nearest_integer")
+                self.assertEqual(measured["provenance"]["original_cn_values"],
+                                 dict(zip(("COPY_NUMBER_A", "COPY_NUMBER_B"), cn)))
+                self.assertEqual(meta["field_provenance"]["cn_policy"]["rule"], "nearest_integer")
+                self.assertEqual(meta["loading_summary"]["projected_cn_observations"], 2)
+                self.assertEqual(meta["loading_summary"]["projected_cn_mutations"], 2)
+
+    def test_nearest_integer_rejects_invalid_alleles(self):
+        for value in ("-0.1", "unknown", "NaN", "Infinity"):
+            with self.subTest(value=value):
+                entry = self.conipher(cn=("2.2", value))
+                with self.assertRaisesRegex(ValueError, "COPY_NUMBER_B: .*copy number"):
+                    load_cases.load_entry(entry, self.root, cn_policy="nearest_integer")
+
+    def test_nearest_integer_keeps_integral_observation_bytes(self):
+        entry = self.conipher()
+        output_paths = []
+        for policy in (None, "nearest_integer"):
+            output = self.root / str(policy)
+            canonical.write_case(output, *load_cases.load_entry(entry, self.root, cn_policy=policy))
+            output_paths.append(output / "observations.jsonl")
+        self.assertEqual(output_paths[0].read_bytes(), output_paths[1].read_bytes())
+
+    def test_reference_context_is_kept_in_v2_evaluation_records(self):
+        entry = self.conipher(d2=True)
+        meta, _, evaluation = load_cases.load_entry(entry, self.root, cn_policy="nearest_integer")
+        self.assertEqual(evaluation["reference_context"], {
+            "case_id": entry["panel_id"], "dataset": "D2", "unit": "p2_wgs",
+            "patient_id": "2", "tumour_id": "test", "configuration": "WGS",
+            "mutation_ids": meta["universe"]["mutations"], "input_policy": "v2",
+        })
+        self.assertNotIn("reference_context", meta)
+        self.assertNotIn("reference_context", load_cases.load_entry(entry, self.root)[2])
+
+    def test_saved_conipher_observation_hashes_and_projection_counts(self):
+        root = load_cases.ROOT
+        manifest = json.loads((root / "manifests/phyclone_panel.json").read_text())
+        counts = {"D1-CONIPHER_No-Noise-LTXSIM001": (456, 182), "D1-CONIPHER_Noise-LTXSIM001": (874, 374)}
+        entries = {entry["panel_id"]: entry for entry in manifest["cases"]}
+        for case, expected in counts.items():
+            with self.subTest(case=case):
+                entry = entries[case]
+                saved = root / "data/canonical" / case
+                required = [saved / "observations.jsonl", saved / "metadata.json",
+                            saved / "evaluation/evaluation.json"]
+                for source in entry["source_files"]:
+                    required.append(root / "data/extracted" / entry["collection"] / source["relative_path"])
+                if not all(path.is_file() for path in required):
+                    self.skipTest("local frozen CONIPHER artifacts are unavailable")
+                original = load_cases.load_entry(entry, root, cn_policy="exclude_fractional")
+                replay = self.root / case
+                canonical.write_case(replay, *original)
+                self.assertEqual(canonical.sha256(replay / "observations.jsonl"),
+                                 canonical.sha256(saved / "observations.jsonl"))
+                projected, _, _ = load_cases.load_entry(entry, root, cn_policy="nearest_integer")
+                legacy_summary = json.loads((saved / "metadata.json").read_text())["loading_summary"]
+                summary = projected["loading_summary"]
+                self.assertEqual(expected, (legacy_summary["unsupported_cn_observations"],
+                                            legacy_summary["unsupported_cn_mutations"]))
+                self.assertEqual(expected, (summary["projected_cn_observations"], summary["projected_cn_mutations"]))
+                self.assertEqual(summary["unsupported_cn_observations"], 0)
+                self.assertEqual(summary["unsupported_cn_mutations"], 0)
 
     def test_stable_roundtrip(self):
         entry = self.pearsim()

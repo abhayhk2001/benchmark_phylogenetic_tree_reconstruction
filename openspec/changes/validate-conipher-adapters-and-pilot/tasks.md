@@ -79,6 +79,8 @@
   - merges and removals, failures, runtime, allocated and measured CPU-hours, and peak memory.
 
   Recommend CONIPHER settings with limitations, or state why no recommendation can be made. Leave this task unchecked if only emulated evidence exists or no defensible assessment can be made.
+
+  Run the native pilot with `--input-policy v2` after the input-policy panel is built and verified.
 - [x] 4.3 Write aggregate `reports/conipher_adapter_validation.md` and `reports/conipher_pilot.md`, each with a reproduction command. Verify that both:
   - regenerate exactly from the saved records;
   - keep alternative-tree support, seed variation, and future count-bootstrap stability separate;

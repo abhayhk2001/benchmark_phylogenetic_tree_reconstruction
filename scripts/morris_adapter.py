@@ -35,21 +35,23 @@ def tsv(fields, rows):
     return stream.getvalue()
 
 
-def input_payload(metadata, observations, clusters, *, excluded=None):
+def input_payload(metadata, observations, clusters, *, excluded=None, input_policy="v1"):
     """Code a selected-sample grid without consulting truth or archived frequencies."""
     c.validate_case(metadata, observations)
+    c.require_policy(input_policy, metadata)
     universe, samples = metadata["universe"]["mutations"], metadata["universe"]["samples"]
     canonical_dropped = c.exclusions(observations) if excluded is None else excluded
     if set(clusters) - set(universe) or (set(universe) - set(canonical_dropped)) - set(clusters):
         raise AdapterError("shared partition does not cover eligible mutations", "preprocessing_failure")
     dropped = {m: {"stage": value["stage"], "reasons": list(value["reasons"])}
                for m, value in canonical_dropped.items()}
+    estimate_row, read_probability = derived_inputs.estimators(input_policy)
     observed, estimates, probabilities = {}, {}, {}
     for row in observations:
         key = row["mutation_id"], row["sample_id"]
         observed[key] = row
-        estimates[key] = derived_inputs.estimate(row)
-        probabilities[key] = derived_inputs.omega(row)
+        estimates[key] = estimate_row(row)
+        probabilities[key] = read_probability(row)
         if probabilities[key]["reason"]:
             item = dropped.setdefault(row["mutation_id"], {"stage": "preprocessing", "reasons": []})
             item["reasons"] = sorted(set(item["reasons"]) | {probabilities[key]["reason"]})
@@ -91,6 +93,9 @@ def input_payload(metadata, observations, clusters, *, excluded=None):
             "phyclone_excluded": len(canonical_dropped), "conipher_excluded": len(conipher_dropped),
             "morris_excluded": len(dropped), "phyclone_symmetric_difference": sorted(set(dropped) ^ set(canonical_dropped)),
             "conipher_symmetric_difference": sorted(set(dropped) ^ conipher_dropped)}}
+    if input_policy == "v2":
+        info.update(omega_assumption="per-observation multiplicity bounded by tumor major CN",
+                    omega_formula="min(1, m * p / (p * (major_cn + minor_cn) + (1 - p) * normal_cn))")
     return {"inputs.ssm": tsv(SSM_FIELDS, rows),
         "inputs.params.json": json.dumps({"samples": list(sample_codes.values()), "clusters": params_clusters,
                                           "garbage": []}, indent=2) + "\n",
@@ -98,9 +103,10 @@ def input_payload(metadata, observations, clusters, *, excluded=None):
         "exclusions.tsv": tsv(("mutation_id", "stage", "reasons"), excluded_rows)}, info
 
 
-def prepare(case_dir, mode, panel, *, root=ROOT):
+def prepare(case_dir, mode, panel, *, root=ROOT, input_policy="v1"):
     case_dir, root = Path(case_dir), Path(root)
     metadata, observations = c.read_case(case_dir)
+    c.require_policy(input_policy, metadata)
     case_id = metadata["case_id"]
     entries = [*panel["cases"], {"panel_id": "D3-selected", "preprocessing_modes": ["estimated-pyclone-vi"]}]
     entry = next((entry for entry in entries if entry["panel_id"] == case_id), None)
@@ -109,20 +115,20 @@ def prepare(case_dir, mode, panel, *, root=ROOT):
     declared = next((item for item in panel["shared_partitions"] if item["case_id"] == case_id and item["mode"] == mode), None)
     if declared is None:
         raise AdapterError("undeclared shared partition", "preprocessing_failure")
-    shared = root / "data/derived" / case_id / mode / "bundle-1"
+    shared = root / c.policy_root("derived", input_policy) / case_id / mode / "bundle-1"
     if not (shared / "artifact.json").exists():
         failure = "unsupported_input" if entry.get("unit") == "CONIPHER_Noise" and mode == "synthetic-oracle" else "preprocessing_failure"
         raise AdapterError("shared bundle-1 partition unavailable; no partition imputed", failure)
+    shared_artifact = verify_artifact(shared, case_dir, mode)
     if c.sha256(shared / "artifact.json") != declared["artifact_sha256"]:
         raise AdapterError("shared partition differs from frozen panel", "preprocessing_failure")
-    shared_artifact = verify_artifact(shared, case_dir, mode)
     dropped = c.partition_exclusions(observations, json.loads((shared / "exclusions.json").read_text()), mode)
     clusters = prep.cluster_assignments(prep.table(shared / "clusters.tsv"),
         set(metadata["universe"]["mutations"]) - set(dropped), metadata["universe"]["samples"])
-    payload, info = input_payload(metadata, observations, clusters, excluded=dropped)
+    payload, info = input_payload(metadata, observations, clusters, excluded=dropped, input_policy=input_policy)
     info.update(case_id=case_id, preprocessing_mode=mode, seed_bundle=1,
         selected_samples=metadata["universe"]["samples"], shared_partition=str(shared.relative_to(root)),
-        shared_artifact_sha256=c.sha256(shared / "artifact.json"), canonical_hashes=shared_artifact["canonical_hashes"])
+        shared_artifact_sha256=c.sha256(shared / "artifact.json"), canonical_hashes=shared_artifact["canonical_hashes"], **c.policy_fields(input_policy))
     info["files"] = {name: hashlib.sha256(value.encode()).hexdigest() for name, value in payload.items()}
     payload["artifact.json"] = json.dumps(info, indent=2, sort_keys=True, allow_nan=False) + "\n"
     output = shared / "morris"
@@ -228,6 +234,8 @@ def export_pairs(case_dir, prepared, extracted, output, run_id, *, tool):
     artifact = json.loads((prepared / "artifact.json").read_text())
     if artifact["case_id"] != metadata["case_id"]:
         raise AdapterError("prepared artifact belongs to a different canonical case")
+    pair_policy = dict(input_policy=c.input_policy(metadata), artifacts=(metadata, artifact))
+    c.require_policy(pair_policy["input_policy"], artifact)
     mapped = map_native(extracted, prep.table(prepared / "id_mapping.tsv"), artifact["input_clusters"],
                         artifact["exclusions"], tool=tool)
     output.mkdir(parents=True, exist_ok=True)
@@ -236,12 +244,12 @@ def export_pairs(case_dir, prepared, extracted, output, run_id, *, tool):
     universe = metadata["universe"]["mutations"]
     representative = c.write_pairs(output / "representative_pairs.tsv.gz",
         c.pair_rows(universe, [mapped["representative"]], **kwargs, identity="representative",
-                    normalization=f"{tool}_representative_tree"))
+                    normalization=f"{tool}_representative_tree"), **pair_policy)
     support = None
     if mapped["failure_class"] is None:
         support = c.write_pairs(output / "native_support_pairs.tsv.gz",
             c.weighted_pair_rows(universe, mapped["trees"], **kwargs, identity="native_support",
-                                 normalization=mapped["normalization"]))
+                                 normalization=mapped["normalization"]), **pair_policy)
     else:
         (output / "native_support_pairs.tsv.gz").unlink(missing_ok=True)
     (output / "canonical_trees.json").write_text(json.dumps(mapped, indent=2, allow_nan=False) + "\n")
@@ -373,6 +381,7 @@ def main(argv=None):
     parser.add_argument("action", choices=("prepare", "crosscheck"))
     parser.add_argument("--case")
     parser.add_argument("--mode", choices=c.MODES, default="estimated-pyclone-vi")
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES, default="v1")
     args = parser.parse_args(argv)
     import pairtree_orchard_panel
     panel = json.loads((ROOT / "manifests/pairtree_orchard_panel.json").read_text())
@@ -380,9 +389,15 @@ def main(argv=None):
     if args.action == "prepare":
         if args.case is None:
             parser.error("prepare requires --case")
-        output = prepare(ROOT / "data/canonical" / args.case, args.mode, panel)
+        if args.input_policy == "v2":
+            import input_policy_panel
+            panel = input_policy_panel.load_effective("pairtree", ROOT)
+        output = prepare(ROOT / c.policy_root("canonical", args.input_policy) / args.case,
+                         args.mode, panel, input_policy=args.input_policy)
         print(f"prepared {output.relative_to(ROOT)}")
     else:
+        if args.input_policy != "v1":
+            parser.error("archive crosscheck uses v1")
         result = crosscheck_panel(panel)
         result["panel_sha256"] = c.sha256(ROOT / "manifests/pairtree_orchard_panel.json")
         target = ROOT / "runs/morris-crosscheck.json"

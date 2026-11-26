@@ -1,7 +1,8 @@
 # Canonical benchmark cases
 
-`data/canonical/<panel-id>/` contains `metadata.json`, `observations.jsonl`, and
-separate `evaluation/evaluation.json`. All are local, git-ignored data. Loaders
+`data/canonical/<panel-id>/` and `data/canonical-v2/<panel-id>/` contain
+`metadata.json`, `observations.jsonl`, and separate `evaluation/evaluation.json`.
+All are local, git-ignored data. Loaders
 are `scripts/load_cases.py` (D1/D2) and `scripts/load_d3.py` (D3). Validation and
 the common pair-table contract live in `scripts/canonical.py`.
 
@@ -16,12 +17,19 @@ counts and depth; purity; major/minor/normal copy number; measured/missing statu
 eligibility reasons; and source file/row provenance. Metadata `field_provenance`
 maps each field to its source and derivation rule. Counts and copy numbers are
 nonnegative integers, major >= minor, alt + ref = depth, purity is in (0,1].
-Fractional CN is never rounded. Missing CN/purity needs an explicit exclusion
-reason. Missing observations carry null counts/depth. Measured alt=0 remains zero.
+The primary CN policy explicitly projects each fractional tumour allele copy
+number to the nearest integer, rounding ties up, then orders the alleles by
+size. A projected row records `cn_projection = nearest_integer` and the
+original allele strings in its provenance. Metadata `field_provenance.cn_policy`
+labels the rule. `exclude_fractional` retains the historical exclusion behavior.
+Missing CN/purity needs an explicit exclusion reason. Missing observations carry
+null counts/depth. Measured alt=0 remains zero. See [input policy](input_policy.md).
 Duplicate observation keys and ambiguous identifier/segment joins are errors.
 
 Truth trees, true partitions/frequencies, noise labels, and reference reconstructions
-belong only in evaluation records. `canonical.input_bytes` uses an explicit allowlist
+belong only in evaluation records. In v2, `reference_context` in the evaluation
+record carries the fixed mutation IDs and case identity for building pair tables.
+`canonical.input_bytes` uses an explicit allowlist
 for both estimated clusterer and PhyClone inputs: mutation_id, sample_id, ref_counts,
 alt_counts, major_cn, minor_cn, normal_cn, tumour_content (purity), chrom. Native
 PhyClone retains permanent IDs; `id_mapping.tsv` documents those identity mappings.

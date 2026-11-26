@@ -92,6 +92,8 @@
   - failures, runtime, allocated and measured CPU-hours, and peak memory.
 
   Recommend settings or state why none can be made. Leave this task unchecked if only emulated evidence exists.
+
+  Run both native pilots with `--input-policy v2` after the input-policy panel is built and verified.
 - [x] 4.5 Implement `scripts/pairtree_orchard_reports.py` and write `reports/pairtree_adapter_validation.md`, `reports/orchard_adapter_validation.md`, `reports/pairtree_pilot.md` and `reports/orchard_pilot.md`, each with a reproduction command. Verify with unit tests and a regeneration check that the reports:
   - regenerate exactly from the saved records;
   - keep native support, seed variation and future count-bootstrap stability separate;

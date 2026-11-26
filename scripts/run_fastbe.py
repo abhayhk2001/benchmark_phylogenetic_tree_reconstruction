@@ -47,7 +47,8 @@ def execute(panel, phase, run_id, inputs, command, settings, cpus=1):
     if not path.exists():
         spent = sum(float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
             for prior in (ROOT / "runs").glob("fastbe-*/execution.json")
-            if (record := json.loads(prior.read_text())).get("settings", {}).get("phase") == phase)
+            if (record := json.loads(prior.read_text())).get("settings", {}).get("phase") == phase
+            and record.get("settings", {}).get("input_policy", "v1") == settings.get("input_policy", "v1"))
         if spent + cpus * limit > budget[f"{phase}_cpu_hours"] * 3600:
             raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
         args = [sys.executable, "-I", str(ROOT / "scripts/run_in_env.py"), "--image", "fastbe",
@@ -117,6 +118,14 @@ def run_case(panel, job, phase="validation"):
     if c.sha256(ROOT / panel["source_panel"]["path"]) != panel["source_panel"]["sha256"]:
         raise CaseFailure("unsupported_input", "source-panel hash changed; no fastBE run may start")
     run_id = f"fastbe-{case_id}-{mode}-{phase}-b1-t{job['settings']['threads']}-r{job.get('repeat', 1)}"
+    policy = panel.get("input_policy", "v1")
+    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    prepared = None
+    if policy == "v2":
+        import input_policy_panel
+        prepared = input_policy_panel.verify_inputs(panel, "fastbe", case_id, mode, ROOT)
+        if phase == "pilot":
+            run_id += "-input-policy-v2"
     result_dir = ROOT / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"tool": "fastbe", "case_id": case_id, "preprocessing_mode": mode, "phase": phase,
@@ -124,16 +133,15 @@ def run_case(panel, job, phase="validation"):
         "native_support": "not_applicable", "stage_outcomes": {"inference": "not_started", "extraction": "not_started"}}
     metadata, clusters, exclusions = None, {}, {}
     try:
-        case = ROOT / "data/canonical" / case_id
-        metadata, observations = c.read_case(case)
+        metadata, observations = c.read_case(case_dir)
         exclusions = c.exclusions(observations)
-        prepared = adapter.prepare(case, mode, panel, root=ROOT)
+        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=ROOT)
         artifact = json.loads((prepared / "artifact.json").read_text())
         clusters, exclusions = artifact["input_clusters"], artifact["exclusions"]
         result.update(input_artifact_sha256=c.sha256(prepared / "artifact.json"),
             input_file_hashes=artifact["files"], clipped_observations=artifact["clipped_observations"])
         settings = {**job["settings"], "phase": phase, "preprocessing_mode": mode, "seed_bundle": 1,
-            "repeat": job.get("repeat", 1), "input_artifact_sha256": result["input_artifact_sha256"]}
+            "repeat": job.get("repeat", 1), "input_artifact_sha256": result["input_artifact_sha256"], **c.policy_fields(policy)}
         command = native_command(f"/inputs/{prepared.name}/matrix.txt", "/out/result", job["settings"])
         result["stage_outcomes"]["inference"] = "started"
         output = execute(panel, phase, run_id + "-inference", [prepared], command, settings, job["settings"]["threads"])
@@ -152,7 +160,7 @@ def run_case(panel, job, phase="validation"):
         result["stage_outcomes"]["postprocessing"] = "started"
         started, cpu_started = time.monotonic(), time.process_time()
         try:
-            result["native_summary"] = adapter.export_pairs(case, prepared, output, result_dir / "pairs", run_id, tree=tree)
+            result["native_summary"] = adapter.export_pairs(case_dir, prepared, output, result_dir / "pairs", run_id, tree=tree)
         finally:
             result["postprocessing"] = {"elapsed_seconds": time.monotonic() - started,
                 "cpu_seconds": time.process_time() - cpu_started,
@@ -170,8 +178,10 @@ def run_case(panel, job, phase="validation"):
             pairs.mkdir(exist_ok=True)
             result["failure_coverage"] = c.write_pairs(pairs / "failed.tsv.gz", c.pair_rows(
                 metadata["universe"]["mutations"], [], clusters=clusters, excluded=exclusions,
-                run_id=run_id, mode=mode, identity="run_failed", denominator=1), deterministic=True)
+                run_id=run_id, mode=mode, identity="run_failed", denominator=1), deterministic=True,
+                input_policy=policy, artifacts=(metadata,))
     result["execution_records"] = [f"runs/{run_id}-inference/execution.json"] if (ROOT / "runs" / f"{run_id}-inference/execution.json").exists() else []
+    result.update(c.policy_fields(policy))
     (result_dir / "result.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     print(f"{case_id} {mode} {phase}: {result['failure_class'] or 'validated'}", flush=True)
     return result
@@ -206,7 +216,12 @@ def main(argv=None):
     parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
+    parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
     args = parser.parse_args(argv)
+    if args.input_policy is None:
+        args.input_policy = "v2" if args.phase == "pilot" else "v1"
+    if args.input_policy == "v2" and args.phase != "pilot":
+        parser.error("use input_policy_panel.py run for v2 requalification")
     if args.phase == "amendment":
         import amendments_panel
         selection = [value for case in args.case for value in ("--case", case)]
@@ -226,11 +241,18 @@ def main(argv=None):
     jobs = [job for job in jobs if (not args.case or job["case_id"] in args.case) and (not args.mode or job["mode"] == args.mode)]
     if not jobs:
         parser.error("no declared fastBE jobs match the selection")
+    if args.phase == "pilot" and args.input_policy == "v2":
+        import input_policy_panel
+        try:
+            panel = input_policy_panel.load_pilot("fastbe", ROOT, args.case, args.mode)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open; this host cannot supply settings evidence.")
         return 2
     results = [run_case(panel, job, args.phase) for job in jobs]
-    (ROOT / f"runs/fastbe_{args.phase}_results.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
+    policy_suffix = "_input_policy_v2" if args.input_policy == "v2" else ""
+    (ROOT / f"runs/fastbe_{args.phase}{policy_suffix}_results.json").write_text(json.dumps(results, indent=2, allow_nan=False) + "\n")
     return int(any(result["failure_class"] for result in results))
 
 
