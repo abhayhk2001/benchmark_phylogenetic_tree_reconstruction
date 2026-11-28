@@ -1,9 +1,9 @@
 {
   "tag": "bench/pearsim:latest",
-  "image_id": "sha256:1021c85a616cabaad604f1b7006cd3b728885b855d1b0b3eebfc4bdaf1fdfa04",
+  "image_id": "sha256:d50b1c4a962a3c270d8ca76829e8e7146e38382419256b08cb9f3c9b411e99d0",
   "architecture": "amd64",
-  "created": "2026-11-20T21:51:13.119266597Z",
-  "size_bytes": 692180951,
+  "created": "2026-11-27T05:32:37.100778721Z",
+  "size_bytes": 692185936,
   "labels": {
     "bench.redistributable": "false",
     "bench.tool": "pearsim",

@@ -32,6 +32,15 @@ class CanonicalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(c.write_pairs(Path(directory) / "pairs.tsv.gz", rows)["resolved_coverage"], 1.0)
 
+    def test_saved_pairtree_v2_support_writes_despite_subset_roundoff(self):
+        # 43 native trees whose subset sum exceeded the accepted total (a_ancestor_b = 1 + 4e-16).
+        fixture = json.loads((Path(__file__).parent / "fixtures/pairtree_v2_weight_roundoff.json").read_text())
+        rows = list(c.weighted_pair_rows(fixture["universe"], fixture["trees"], clusters={}, excluded={},
+            run_id="roundoff", mode="synthetic-oracle", identity="native_support", normalization="weighted"))
+        self.assertTrue(all(0 <= rows[0][state] <= 1 for state in c.STATES))
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(c.write_pairs(Path(directory) / "pairs.tsv.gz", rows)["pairs"], 1)
+
     def test_count_boundaries(self):
         for field, value in (("alt_counts", -1), ("ref_counts", 2.5), ("depth", 11), ("alt_counts", True)):
             with self.subTest(field=field, value=value):

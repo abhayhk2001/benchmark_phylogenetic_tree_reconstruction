@@ -47,8 +47,14 @@
   - every artifact hash matches the manifest;
   - `data/canonical/` and `data/derived/` file hashes are unchanged before and after;
   - CONIPHER_Noise LTXSIM001 has zero `unsupported_cn` exclusions.
-- [ ] 3.3 Execute and account for the PhyClone and CONIPHER requalification outcomes under the harmonized 900 s / 300 s caps with seed bundle 1. Verify that every outcome has validated artifacts or a classified retained failure, and that records are stored separately from the original and amendment records.
-- [ ] 3.4 Execute and account for the Pairtree, Orchard and fastBE requalification outcomes under the same caps. Verify as in 3.3. Also verify that Pairtree and Orchard consumed identical v2 Morris inputs.
+- [x] 3.3 Execute and account for the PhyClone and CONIPHER requalification outcomes under the harmonized 900 s / 300 s caps with seed bundle 1. Verify that every outcome has validated artifacts or a classified retained failure, and that records are stored separately from the original and amendment records.
+- [x] 3.4 Execute and account for the Pairtree, Orchard and fastBE requalification outcomes under the same caps. Verify as in 3.3. Also verify that Pairtree and Orchard consumed identical v2 Morris inputs.
+- [x] 3.4a Fix the Pairtree v2 pair-table mass defect before resuming 3.4. Three outcomes are currently recorded as `preprocessing_failure: pair-table mass does not sum to one`:
+  - No-Noise LTXSIM001 synthetic-oracle;
+  - No-Noise LTXSIM001 clustervars-sensitivity;
+  - Copy_Number_Error error_0.0 synthetic-oracle.
+
+  Their native `prob` vectors are valid (the No-Noise oracle vector has 43 trees with fsum = 1 − 3e-16), so the defect is in the weighted path of `_pair_rows` / `write_pairs` in `scripts/canonical.py`, not in the tool. Reproduce it with a regression fixture taken from the saved `native.json`. Fix the root cause. Re-extract the three outcomes, keeping the failed records. Then resume `input_policy_panel.py run`. Verify that the fixture fails before the fix and passes after it, and that Orchard and the validated Pairtree pair tables are byte-identical after the fix.
 - [x] 3.5 Implement report generation in `scripts/input_policy_panel.py` and write `reports/input_policy_amendment.md`. Report per case:
   - projected-CN counts;
   - retained mutations and number of retained truth clusters (input-level only);
@@ -85,7 +91,7 @@
   - the interval method.
 
   Verify that every formula has a cited fixture test.
-- [ ] 5.7 Smoke-run the scorer end-to-end on every validated v2 qualification outcome for all five tools (representative and native-support tables, D1 and D2), writing outputs only under `runs/evaluation-smoke/`. Add the report-guard test (design D7). Verify that the completion count equals the validated-outcome count, that `git check-ignore` covers the outputs, and that the guard test passes.
+- [x] 5.7 Smoke-run the scorer end-to-end on every validated v2 qualification outcome for all five tools (representative and native-support tables, D1 and D2), writing outputs only under `runs/evaluation-smoke/`. Add the report-guard test (design D7). Verify that the completion count equals the validated-outcome count, that `git check-ignore` covers the outputs, and that the guard test passes.
 
 ## 6. Integration
 

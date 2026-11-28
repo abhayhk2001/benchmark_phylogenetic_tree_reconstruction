@@ -18,6 +18,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
+import evaluation_panels
 import morris_extract
 from run_in_env import THREAD_ENV, checksum_tree
 
@@ -168,7 +169,8 @@ def example_parity(panel):
     return result
 
 
-def run_case(panel, job, phase="validation"):
+def run_case(panel, job, phase="validation", lock_panel=None):
+    evaluation_panels.runner_guard(phase, job.get("case_id"), lock_panel)  # before any execution record
     import morris_adapter as adapter
     import pairtree_orchard_panel
     if c.sha256(ROOT / panel["source_panel"]["path"]) != panel["source_panel"]["sha256"]:
@@ -249,11 +251,15 @@ def native_host():
 def main(argv=None):
     import pairtree_orchard_panel
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment"))
+    parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment", "main"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
     parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
+    parser.add_argument("--panel", choices=evaluation_panels.PANEL_NAMES,
+                        help="locked evaluation panel (main-benchmark phase only)")
     args = parser.parse_args(argv)
+    if args.phase == evaluation_panels.MAIN_PHASE or args.panel:
+        return evaluation_panels.runner_main("pairtree", args, parser)
     if args.input_policy is None:
         args.input_policy = "v2" if args.phase == "pilot" else "v1"
     if args.input_policy == "v2" and args.phase != "pilot":

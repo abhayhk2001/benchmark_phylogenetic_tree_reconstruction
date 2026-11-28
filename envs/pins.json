@@ -22,5 +22,9 @@
     "pyclone-vi":  {"sources": ["pyclone-vi"], "redistributable": true},
     "pearsim":     {"sources": ["pearsim", "pairtree", "pairtree-experiments"], "redistributable": false},
     "tracerx-sim": {"sources": ["TRACERx_simulation_tool"], "redistributable": true}
+  },
+  "patches": {
+    "pearsim": {"file": "envs/pearsim/g0-garbage.patch", "target": "garbage.py", "sha256": "336529efea6ca6af954558f8eb61547aadc65d1ce1aab582506c0cb7a3f242df", "purpose": "guard the empty garbage vstack for G = 0 (design D4); G > 0 output unchanged"},
+    "tracerx-sim": {"file": "envs/tracerx-sim/alleles-per-position.patch", "target": "src/conversion.py", "sha256": "0a124f4e2ed1a23665048b7523a004af13dc914d6e22e0a1089f48f250b0e38c", "purpose": "assign each drawn REF/ALT pair to its Variant_Position so alleles agree across samples; same draws, same order"}
   }
 }

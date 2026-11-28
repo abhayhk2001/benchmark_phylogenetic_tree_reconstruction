@@ -19,6 +19,10 @@ RUN git clone -q "$PEARSIM_REPO" /opt/pearsim && git -C /opt/pearsim checkout -q
     && git clone -q "$PAIRTREE_EXPERIMENTS_REPO" /opt/pairtree-experiments \
     && git -C /opt/pairtree-experiments checkout -q "$PAIRTREE_EXPERIMENTS_COMMIT" \
     && rm -rf /opt/pearsim/.git /opt/pairtree/.git /opt/pairtree-experiments/.git
+# bench patch (envs/pins.json "patches"): guard the empty garbage vstack for G = 0.
+COPY g0-garbage.patch /opt/pearsim-grid/g0-garbage.patch
+RUN cd /opt/pearsim && git apply --verbose /opt/pearsim-grid/g0-garbage.patch
+COPY pearsim_truth.py /opt/pearsim-grid/pearsim_truth.py
 ENV PYTHONPATH=/opt/pearsim:/opt/pairtree/lib \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 LABEL org.opencontainers.image.source="$PEARSIM_REPO" org.opencontainers.image.revision="$PEARSIM_COMMIT" \

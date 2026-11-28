@@ -1,0 +1,420 @@
+{
+  "schema_version": 1,
+  "id": "d1-grid-v1",
+  "families": {
+    "pearsim": {
+      "image": {
+        "tag": "bench/pearsim:latest",
+        "image_id": "sha256:d50b1c4a962a3c270d8ca76829e8e7146e38382419256b08cb9f3c9b411e99d0",
+        "redistributable": false
+      },
+      "clean_settings": {
+        "G": 0
+      },
+      "cells": {
+        "anchor": {
+          "K": 10,
+          "S": 4,
+          "T": 300,
+          "M": 500,
+          "G": 0
+        },
+        "clones-5": {
+          "K": 5,
+          "S": 4,
+          "T": 300,
+          "M": 250,
+          "G": 0
+        },
+        "clones-20": {
+          "K": 20,
+          "S": 4,
+          "T": 300,
+          "M": 1000,
+          "G": 0
+        },
+        "samples-2": {
+          "K": 10,
+          "S": 2,
+          "T": 300,
+          "M": 500,
+          "G": 0
+        },
+        "samples-8": {
+          "K": 10,
+          "S": 8,
+          "T": 300,
+          "M": 500,
+          "G": 0
+        },
+        "samples-16": {
+          "K": 10,
+          "S": 16,
+          "T": 300,
+          "M": 500,
+          "G": 0
+        },
+        "depth-100": {
+          "K": 10,
+          "S": 4,
+          "T": 100,
+          "M": 500,
+          "G": 0
+        },
+        "depth-1000": {
+          "K": 10,
+          "S": 4,
+          "T": 1000,
+          "M": 500,
+          "G": 0
+        },
+        "structure-linear": {
+          "K": 10,
+          "S": 4,
+          "T": 300,
+          "M": 500,
+          "G": 0
+        },
+        "structure-broad": {
+          "K": 10,
+          "S": 4,
+          "T": 300,
+          "M": 500,
+          "G": 0
+        },
+        "clones-40": {
+          "K": 40,
+          "S": 4,
+          "T": 300,
+          "M": 2000,
+          "G": 0
+        }
+      },
+      "mutations_per_clone": 50
+    },
+    "conipher": {
+      "image": {
+        "tag": "bench/tracerx-sim:latest",
+        "image_id": "sha256:c139a05e56d46d4e3841185792e9c93f6988dba8042c7717110db9b1966c39ae",
+        "redistributable": true
+      },
+      "clean_settings": {
+        "fract_noise": 0,
+        "n_noise_clones": 0,
+        "prop_mutloss_positions": 0,
+        "mutloss_truncal": false
+      },
+      "cells": {
+        "anchor": {
+          "n_nodes": 10,
+          "n_samples": 4,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "clones-5": {
+          "n_nodes": 5,
+          "n_samples": 4,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "clones-20": {
+          "n_nodes": 20,
+          "n_samples": 4,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "samples-2": {
+          "n_nodes": 10,
+          "n_samples": 2,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "samples-8": {
+          "n_nodes": 10,
+          "n_samples": 8,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "samples-16": {
+          "n_nodes": 10,
+          "n_samples": 16,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "depth-100": {
+          "n_nodes": 10,
+          "n_samples": 4,
+          "coverage": 100,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "depth-1000": {
+          "n_nodes": 10,
+          "n_samples": 4,
+          "coverage": 1000,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "structure-linear": {
+          "n_nodes": 10,
+          "n_samples": 4,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "structure-broad": {
+          "n_nodes": 10,
+          "n_samples": 4,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        },
+        "clones-40": {
+          "n_nodes": 40,
+          "n_samples": 4,
+          "coverage": 300,
+          "fract_noise": 0,
+          "n_noise_clones": 0,
+          "prop_mutloss_positions": 0,
+          "mutloss_truncal": false
+        }
+      },
+      "empirical_draws": "TRACERx_data.tsv, ungrouped (docs/d1_grid.md)"
+    }
+  },
+  "anchor": {
+    "clones": 10,
+    "samples": 4,
+    "depth": 300,
+    "structure": "branching"
+  },
+  "cells": [
+    {
+      "id": "anchor",
+      "role": "anchor",
+      "factor": null,
+      "clones": 10,
+      "samples": 4,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "clones-5",
+      "role": "ofat",
+      "factor": "clones",
+      "clones": 5,
+      "samples": 4,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "clones-20",
+      "role": "ofat",
+      "factor": "clones",
+      "clones": 20,
+      "samples": 4,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "samples-2",
+      "role": "ofat",
+      "factor": "samples",
+      "clones": 10,
+      "samples": 2,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "samples-8",
+      "role": "ofat",
+      "factor": "samples",
+      "clones": 10,
+      "samples": 8,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "samples-16",
+      "role": "ofat",
+      "factor": "samples",
+      "clones": 10,
+      "samples": 16,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "depth-100",
+      "role": "ofat",
+      "factor": "depth",
+      "clones": 10,
+      "samples": 4,
+      "depth": 100,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "depth-1000",
+      "role": "ofat",
+      "factor": "depth",
+      "clones": 10,
+      "samples": 4,
+      "depth": 1000,
+      "structure": "branching",
+      "statistic": "branching"
+    },
+    {
+      "id": "structure-linear",
+      "role": "ofat",
+      "factor": "structure",
+      "clones": 10,
+      "samples": 4,
+      "depth": 300,
+      "structure": "linear",
+      "statistic": "linear"
+    },
+    {
+      "id": "structure-broad",
+      "role": "ofat",
+      "factor": "structure",
+      "clones": 10,
+      "samples": 4,
+      "depth": 300,
+      "structure": "broad",
+      "statistic": "broad"
+    },
+    {
+      "id": "clones-40",
+      "role": "scalability",
+      "factor": "clones",
+      "clones": 40,
+      "samples": 4,
+      "depth": 300,
+      "structure": "branching",
+      "statistic": "branching"
+    }
+  ],
+  "slots": 30,
+  "prefix_rule": "the full-benchmark panel for N is slots 0..N-1 of each supported cell",
+  "structure": {
+    "statistics": {
+      "linear": "every node has at most one child",
+      "branching": "at least one node has two or more children, and depth >= 3",
+      "broad": "depth <= 2 and root out-degree >= 3"
+    },
+    "tree_convention": "statistics use the generator's truth tree rooted at its unique parentless node (Pearsim's mutation-free node 0; the CONIPHER family's truncal clone); depth is the edge count of the longest root-to-leaf path",
+    "attempt_limit": 200,
+    "acceptance_floor": 0.02,
+    "pilot_cells": [
+      "structure-linear",
+      "structure-broad",
+      "clones-5"
+    ]
+  },
+  "calibration": {
+    "family": "conipher",
+    "cell": "anchor",
+    "tumours": 10,
+    "namespace": "d1-calibration"
+  },
+  "seed_rule": {
+    "format": "<namespace>|<family>|<cell>|<slot>|<attempt>",
+    "namespaces": {
+      "grid": "d1-grid",
+      "calibration": "d1-calibration"
+    },
+    "digest": "first 8 hex digits of sha256 of the key, as an integer (32 bits)",
+    "order": "families, then cells, slots and attempts in declared order; then the calibration block",
+    "collision": "a seed already taken, or reserved by an earlier manifest, is re-hashed with the suffix |r1, |r2, ... until unused",
+    "reserved_sources": {
+      "manifests/phyclone_panel.json": "78d0e05b24594ff6cd85a2ed852d7ec14ea194b378804dd2863eab19c63a56ad",
+      "manifests/conipher_panel.json": "4a74246e557c8b8788900460070e531639dd64238e3b92277ff0394ae872ec08",
+      "manifests/pairtree_orchard_panel.json": "e737989ef40f06ad2e6a2870297682686ff1c71870473f6450bbbf52a5128d43",
+      "manifests/fastbe_panel.json": "d7e06065cfe968a7e2f272d5e84b9d25d60ab64e87e058c2791830681a73bd75",
+      "manifests/qualification_amendments.json": "e3d3e7b12b6b05dcd3a88bac1f5e76fc68ec21cca45b7442747cdfe06e5e7e99",
+      "manifests/input_policy_v2.json": "cf3b4aebdecfc351d0d40e7e4134a66a854fa9bdc94acae5fea231ef154abb28"
+    },
+    "reserved_seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      1001,
+      1002,
+      1003,
+      1004,
+      1005,
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      3001,
+      3002,
+      3003,
+      3004,
+      3005,
+      4001,
+      4002,
+      4003,
+      4004,
+      4005,
+      5001,
+      5002,
+      5003,
+      5004,
+      5005,
+      6001,
+      6002,
+      6003,
+      6004,
+      6005,
+      7001,
+      7002,
+      7003,
+      7004,
+      7005,
+      8001,
+      8002,
+      8003,
+      8004,
+      8005
+    ],
+    "table_sha256": "c97c39829597ad4414491cb0ec1c539525e633f125d61187d2d734ded78f9194"
+  },
+  "cell_decisions": {},
+  "declaration_sha256": "404576dfb4660d5c6a6351215195944beffd008ad2a33e4ef05fc7dcdf10ab94"
+}

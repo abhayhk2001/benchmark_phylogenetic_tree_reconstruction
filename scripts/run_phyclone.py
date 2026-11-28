@@ -24,6 +24,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
+import evaluation_panels
 import phyclone_native as native
 import phyclone_preprocess as prep
 import phyclone_panel
@@ -139,7 +140,8 @@ def settings_for(panel, variant, mode, naive):
     return settings
 
 
-def run_case(panel, entry, mode, variant, phase="validation", naive=False):
+def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_panel=None):
+    evaluation_panels.runner_guard(phase, entry.get("panel_id"), lock_panel)  # before any execution record
     case_id, bundle = entry["panel_id"], variant["seed_bundle"]
     seed = next(s["phyclone"] for s in panel["seed_bundles"] if s["bundle"] == bundle)
     tag = f"{phase}-b{bundle}-c{variant['num_chains']}-n{variant['num_iters']}"
@@ -232,11 +234,15 @@ def native_host():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("phase", choices=("validation", "pilot", "amendment"))
+    parser.add_argument("phase", choices=("validation", "pilot", "amendment", "main"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
     parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
+    parser.add_argument("--panel", choices=evaluation_panels.PANEL_NAMES,
+                        help="locked evaluation panel (main-benchmark phase only)")
     args = parser.parse_args(argv)
+    if args.phase == evaluation_panels.MAIN_PHASE or args.panel:
+        return evaluation_panels.runner_main("phyclone", args, parser)
     if args.input_policy is None:
         args.input_policy = "v2" if args.phase == "pilot" else "v1"
     if args.input_policy == "v2" and args.phase != "pilot":

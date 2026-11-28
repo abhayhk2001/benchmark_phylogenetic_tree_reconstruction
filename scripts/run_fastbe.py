@@ -17,6 +17,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
+import evaluation_panels
 import fastbe_adapter as adapter
 import fastbe_panel
 from run_in_env import THREAD_ENV, checksum_tree
@@ -104,7 +105,8 @@ def extract(prepared, output, limit):
             signal.setitimer(signal.ITIMER_REAL, *previous_timer)
 
 
-def run_case(panel, job, phase="validation"):
+def run_case(panel, job, phase="validation", lock_panel=None):
+    evaluation_panels.runner_guard(phase, job.get("case_id"), lock_panel)  # before any execution record
     case_id, mode = job["case_id"], job["mode"]
     if phase == "amendment":
         import amendments_panel
@@ -213,11 +215,15 @@ def example_parity(panel):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment"))
+    parser.add_argument("phase", choices=("example-parity", "validation", "pilot", "amendment", "main"))
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--mode", choices=c.MODES)
     parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
+    parser.add_argument("--panel", choices=evaluation_panels.PANEL_NAMES,
+                        help="locked evaluation panel (main-benchmark phase only)")
     args = parser.parse_args(argv)
+    if args.phase == evaluation_panels.MAIN_PHASE or args.panel:
+        return evaluation_panels.runner_main("fastbe", args, parser)
     if args.input_policy is None:
         args.input_policy = "v2" if args.phase == "pilot" else "v1"
     if args.input_policy == "v2" and args.phase != "pilot":

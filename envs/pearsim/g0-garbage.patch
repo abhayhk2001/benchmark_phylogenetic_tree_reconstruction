@@ -1,0 +1,12 @@
+--- a/garbage.py
++++ b/garbage.py
+@@ -155,6 +155,9 @@
+   omega_observed = []
+ 
+   _, S = phi_good_muts.shape
++  if G == 0:
++    # bench patch: no garbage gives (0, S) arrays, so the caller's vstack keeps M x S.
++    return [np.zeros((0, S)) for _ in range(3)]
+ 
+   while len(phi_garb) < G:
+     attempts += 1

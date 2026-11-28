@@ -160,7 +160,7 @@ def build(case_dir, output_root=None, *, root=ROOT):
         tree = json.loads(ground_truth_file(evaluation, dataset, "tree.json", root).read_text())
     else:
         tree = evaluation["truth_tree"]
-    assignments, ancestors = reference_tree(tree, artificial_root="0" if context["unit"] == "Pairtree" else None)
+    assignments, ancestors = reference_tree(tree, artificial_root="0" if context["unit"] in ("Pairtree", "d1-grid-pearsim") else None)
     losses = {}
     if dataset == "D2":
         with ground_truth_file(evaluation, dataset, "results.tsv", root).open(newline="") as file:

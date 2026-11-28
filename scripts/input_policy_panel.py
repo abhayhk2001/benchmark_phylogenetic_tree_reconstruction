@@ -402,9 +402,53 @@ def run_locked(manifest, tools, root, cases, mode, workers):
     return record
 
 
+def reextract(manifest, tool, case, mode, root=ROOT):
+    """Re-export validated Morris native output after an export defect, retaining the failed record."""
+    root = Path(root)
+    if tool not in TOOL_PANELS:
+        raise ValueError("re-extraction is defined only for the Morris tools")
+    with (root / RESULTS.parent / ".run.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("a v2 requalification is already in progress") from exc
+        record = load_results(root)
+        outcomes = record["outcomes"].get(tool, [])
+        index = next((i for i, row in enumerate(outcomes)
+                      if (row["case_id"], row["preprocessing_mode"]) == (case, mode)), None)
+        if index is None:
+            raise ValueError("no recorded v2 outcome to re-extract")
+        failed = outcomes[index]
+        if (failed["failure_class"] != "preprocessing_failure"
+                or failed["stage_outcomes"] != {"inference": "validated", "extraction": "validated"}):
+            raise ValueError("only a preprocessing failure after validated native stages can be re-extracted")
+        prepared = verify_inputs(effective_panel(manifest, tool, root), tool, case, mode, root)
+        if failed["input_artifact_sha256"] != c.sha256(prepared / "artifact.json"):
+            raise ValueError("input policy mismatch: the failed outcome used different inputs")
+        run_id = failed["run_id"]
+        result_dir = root / "runs" / run_id
+        retained = result_dir / "result.failed.json"
+        if retained.exists():
+            raise ValueError("a failed record is already retained; refusing overwrite")
+        native = read_json(root / "runs" / f"{run_id}-extraction/out/native.json")
+        retained.write_text((result_dir / "result.json").read_text())
+        import morris_adapter
+        result = {key: value for key, value in failed.items() if key not in ("failure_detail", "failure_coverage")}
+        result["native_summary"] = morris_adapter.export_pairs(root / c.policy_root("canonical", "v2") / case,
+            prepared, native, result_dir / "pairs", run_id, tool=tool)
+        result["failure_class"] = result["native_summary"].get("failure_class")
+        result["reextraction"] = {"retained_failure": str(retained.relative_to(root)),
+                                  "failure_detail": failed.get("failure_detail")}
+        amendments_panel.write_record(result_dir / "result.json", result)
+        record.setdefault("retained_failures", {}).setdefault(tool, []).append(failed)
+        outcomes[index] = result
+        amendments_panel.write_record(root / RESULTS, record)
+        return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("create", "prepare", "check", "run", "report"))
+    parser.add_argument("action", choices=("create", "prepare", "check", "run", "reextract", "report"))
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--tool", choices=TOOLS, action="append")
     parser.add_argument("--case", action="append", default=[])
@@ -432,6 +476,10 @@ def main(argv=None):
                 verify_artifacts(manifest, root)
             if args.action == "run":
                 run(manifest, args.tool or TOOLS, root, args.case, args.mode, workers=args.workers)
+            if args.action == "reextract":
+                if len(args.tool or ()) != 1 or len(args.case) != 1 or args.mode is None:
+                    raise ValueError("re-extraction needs exactly one --tool, --case and --mode")
+                print(reextract(manifest, args.tool[0], args.case[0], args.mode, root)["failure_class"] or "validated")
             if args.action == "report":
                 import input_policy_report
                 output = root / "reports/input_policy_amendment.md"

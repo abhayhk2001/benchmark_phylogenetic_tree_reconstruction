@@ -1,9 +1,9 @@
 {
   "tag": "bench/tracerx-sim:latest",
-  "image_id": "sha256:133e9f14d5a211d876451b17092e0cdcfbfd32a60b89716cead94e73d60303ef",
+  "image_id": "sha256:c139a05e56d46d4e3841185792e9c93f6988dba8042c7717110db9b1966c39ae",
   "architecture": "amd64",
-  "created": "2026-11-20T21:57:11.86023818Z",
-  "size_bytes": 197726963,
+  "created": "2026-11-27T07:03:27.659338544Z",
+  "size_bytes": 197733171,
   "labels": {
     "bench.redistributable": "true",
     "bench.tool": "tracerx-sim",

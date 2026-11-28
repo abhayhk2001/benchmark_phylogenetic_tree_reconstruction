@@ -14,11 +14,16 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical
+import d1_grid
 import phyclone_panel
 
 ROOT = Path(__file__).resolve().parent.parent
 MISSING = {"", "NA", "NaN", "nan", "None"}
 CN_POLICIES = ("nearest_integer", "exclude_fractional")
+FRESH_SOURCE = "d1-grid"
+FRESH_UNITS = {"pearsim": "d1-grid-pearsim", "conipher": "d1-grid-conipher"}
+FRESH_INPUTS = {"pearsim": (("pairtree", "sim.ssm"), ("pairtree", "sim.params.json")),
+                "conipher": (("conipher", "input.tsv"),)}
 
 
 def integer(value, context):
@@ -36,7 +41,12 @@ def input_path(entry, root, method, filename=None):
                and (filename is None or Path(item["relative_path"]).name == filename)]
     if len(matches) != 1:
         raise ValueError(f"{entry['panel_id']}: expected one {method}/{filename or '*'} input")
-    return root / "data/extracted" / entry["collection"] / matches[0]["relative_path"]
+    return source_root(entry, root) / matches[0]["relative_path"]
+
+
+def source_root(entry, root):
+    """Archived inputs live under data/extracted/<collection>; fresh grid inputs declare their own root."""
+    return Path(root) / entry.get("source_root", f"data/extracted/{entry['collection']}")
 
 
 def source_name(path, root):
@@ -266,19 +276,121 @@ def evaluation_records(entry, root):
     return evaluation
 
 
+def fresh_pearsim(entry, root):
+    """Fresh Pearsim inputs: sim.ssm and sim.params.json only (the design D5 allow-list)."""
+    path = input_path(entry, root, "pairtree", "sim.ssm")
+    params_path = input_path(entry, root, "pairtree", "sim.params.json")
+    source_samples = json.loads(params_path.read_text())["samples"]
+    if source_samples != entry["source_samples"]:
+        raise ValueError(f"{entry['panel_id']}: sim.params.json samples differ from the entry")
+    source = source_name(path, root)
+    observations = []
+    with path.open(newline="") as fh:
+        for line, row in enumerate(csv.DictReader(fh, delimiter="\t"), 2):
+            mutation = row["name"]
+            alt, depth, omega = (row[field].split(",") for field in ("var_reads", "total_reads", "var_read_prob"))
+            if not all(len(values) == len(source_samples) for values in (alt, depth, omega)):
+                raise ValueError(f"{entry['panel_id']}/{mutation}: sample vector length mismatch")
+            if any(Decimal(value.strip()) != Decimal("0.5") for value in omega):
+                raise ValueError(f"{entry['panel_id']}/{mutation}: Pearsim omega must be 0.5 in every sample")
+            position = integer(mutation.removeprefix("S_"), f"{mutation}: synthetic coordinate")
+            for index, sample in enumerate(source_samples):
+                record = base_row(entry, mutation, sample, source, line)
+                alt_count = integer(alt[index].strip(), f"{mutation}/{sample}:alt_counts")
+                total = integer(depth[index].strip(), f"{mutation}/{sample}:depth")
+                record.update(chrom="1", position=position, alt_counts=alt_count, ref_counts=total - alt_count,
+                              depth=total, purity=1.0, major_cn=1, minor_cn=1, normal_cn=2)
+                observations.append(record)
+    return observations, {
+        "counts": (source, "name is permanent mutation ID; split sample vectors using params.samples; ref=total_reads-var_reads"),
+        "coordinates": (source, "synthetic: chromosome 1, POS = permanent mutation index; alleles unavailable"),
+        "cn": (source, "after every omega=0.5 is checked, diploid major=minor=1 and normal=2"),
+        "purity": (source, "purity=1.0 conditional on verified diploid omega=0.5 mapping"),
+        "samples": (source_name(params_path, root), "params.samples vector order; every sample selected"),
+    }
+
+
+def _first_samples(path):
+    samples = []
+    with path.open(newline="") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            if row["SAMPLE"] not in samples:
+                samples.append(row["SAMPLE"])
+    return samples
+
+
+def fresh_entry(record, root=ROOT, manifest=None):
+    """A panel-style entry for one validated grid slot, built from its inputs only."""
+    root = Path(root)
+    if record.get("status") != "validated":
+        raise ValueError(f"{record.get('tumour_id')}: only validated slots are loaded")
+    manifest = manifest or d1_grid.read(root / d1_grid.MANIFEST)
+    if record["manifest_sha256"] != manifest["declaration_sha256"]:
+        raise ValueError(f"{record['tumour_id']}: generated under a different grid manifest")
+    family, tumour = record["family"], record["tumour_id"]
+    inputs, _ = d1_grid.slot_dirs(root, family, record["cell"], record["slot"], record["namespace"])
+    base = d1_grid.INPUT_ROOT
+    files = [{"relative_path": (inputs / name).relative_to(root / base).as_posix(), "role": "program_input",
+              "method": method, "sha256": canonical.sha256(inputs / name)} for method, name in FRESH_INPUTS[family]]
+    if family == "pearsim":
+        samples = json.loads((inputs / "sim.params.json").read_text())["samples"]
+    else:
+        samples = _first_samples(inputs / "input.tsv")
+    cell = next(c for c in manifest["cells"] if c["id"] == record["cell"])
+    return {"panel_id": d1_grid.case_id(tumour), "collection": "D1", "unit": FRESH_UNITS[family], "case": tumour,
+            "source": FRESH_SOURCE, "source_root": base.as_posix(), "role": "main-benchmark",
+            "namespace": record["namespace"], "family": family, "cell": record["cell"], "slot": record["slot"],
+            "factors": {key: cell[key] for key in ("clones", "samples", "depth", "structure")},
+            "grid_manifest_sha256": manifest["declaration_sha256"], "generation_seed": record["seed"],
+            "selected_samples": samples, "source_samples": samples, "sample_order": "first occurrence in input",
+            "source_files": files}
+
+
+def fresh_evaluation(entry, root):
+    """Evaluation records from the truth root only."""
+    root = Path(root)
+    _, truth = d1_grid.slot_dirs(root, entry["family"], entry["cell"], entry["slot"], entry["namespace"])
+    files = sorted(path for path in truth.iterdir() if path.is_file() and path.name != "generation.json")
+    return {"source_files": [{"relative_path": path.relative_to(root).as_posix(), "role": "simulated_truth",
+                              "sha256": canonical.sha256(path)} for path in files],
+            "truth_tree": json.loads((truth / "tree.json").read_text())}
+
+
+def fresh_records(root=ROOT, namespace=d1_grid.NAMESPACES["grid"]):
+    """Every validated generation record in declared family/cell/slot order."""
+    root = Path(root)
+    manifest = d1_grid.read(root / d1_grid.MANIFEST)
+    if namespace == d1_grid.NAMESPACES["calibration"]:
+        keys = [(d1_grid.CALIBRATION["family"], d1_grid.CALIBRATION["cell"], slot)
+                for slot in range(d1_grid.CALIBRATION["tumours"])]
+    else:
+        keys = [(family, cell["id"], slot) for family in d1_grid.FAMILIES for cell in manifest["cells"]
+                for slot in range(manifest["slots"])]
+    records = []
+    for family, cell, slot in keys:
+        record = d1_grid.slot_record(root, family, cell, slot, namespace)
+        if record is not None and record["status"] == "validated":
+            records.append(record)
+    return manifest, records
+
+
 def load_entry(entry, root=ROOT, *, cn_policy=None):
     if cn_policy is not None and cn_policy not in CN_POLICIES:
         raise ValueError(f"unknown CN policy: {cn_policy!r}")
     root = Path(root)
     hashes = {}
     for item in entry["source_files"]:
-        path = root / "data/extracted" / entry["collection"] / item["relative_path"]
+        path = source_root(entry, root) / item["relative_path"]
         digest = canonical.sha256(path)
         if digest != item["sha256"]:
             raise ValueError(f"{entry['panel_id']}: input hash mismatch: {item['relative_path']}")
         hashes[source_name(path, root)] = digest
-    observations, rules = (pearsim(entry, root) if entry["unit"] == "Pairtree"
-                           else native_table(entry, root, cn_policy))
+    if entry["unit"] == FRESH_UNITS["pearsim"]:
+        observations, rules = fresh_pearsim(entry, root)
+    elif entry["unit"] == "Pairtree":
+        observations, rules = pearsim(entry, root)
+    else:
+        observations, rules = native_table(entry, root, cn_policy)
     mutations = complete_grid(entry, observations)
     provenance = {}
     for field in canonical.OBS_FIELDS:
@@ -292,6 +404,7 @@ def load_entry(entry, root=ROOT, *, cn_policy=None):
             source, rule = rules[category]
         else:
             source, rule = ("manifests/qualification_amendments.json" if entry.get("role") == "qualification-amendment"
+                            else str(d1_grid.MANIFEST) if entry.get("source") == FRESH_SOURCE
                             else "manifests/phyclone_panel.json"), {
                 "mutation_id": "Permanent mutation identifier from the observation input; never renumbered.",
                 "status": "Measured source counts remain measured; absent selected-grid entries have explicit null counts.",
@@ -312,7 +425,7 @@ def load_entry(entry, root=ROOT, *, cn_policy=None):
         metadata["loading_summary"].update(projected_cn_observations=len(projected),
             projected_cn_mutations=len({row["mutation_id"] for row in projected}))
     canonical.validate_case(metadata, observations)
-    evaluation = evaluation_records(entry, root)
+    evaluation = fresh_evaluation(entry, root) if entry.get("source") == FRESH_SOURCE else evaluation_records(entry, root)
     if cn_policy == "nearest_integer":
         evaluation["reference_context"] = {
             "case_id": entry["panel_id"], "dataset": entry["collection"], "unit": entry["unit"],
@@ -323,6 +436,20 @@ def load_entry(entry, root=ROOT, *, cn_policy=None):
     return metadata, observations, evaluation
 
 
+def load_fresh(root, output, namespace=d1_grid.NAMESPACES["grid"]):
+    """Load every validated fresh tumour; the summary count must equal the validated-slot count."""
+    manifest, records = fresh_records(root, namespace)
+    loaded = 0
+    for record in records:
+        entry = fresh_entry(record, root, manifest)
+        metadata, observations, evaluation = load_entry(entry, root, cn_policy="nearest_integer")
+        canonical.write_case(Path(output) / entry["panel_id"], metadata, observations, evaluation)
+        loaded += 1
+    print(json.dumps({"namespace": namespace, "validated_slots": len(records), "loaded_cases": loaded,
+                      "grid_manifest_sha256": manifest["declaration_sha256"]}, sort_keys=True))
+    return 0 if loaded == len(records) else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -330,7 +457,13 @@ def main(argv=None):
     parser.add_argument("--case", action="append")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--cn-policy", choices=CN_POLICIES)
+    parser.add_argument("--d1-grid", choices=tuple(d1_grid.NAMESPACES.values()),
+                        help="load every validated fresh grid (or calibration) tumour under input policy v2")
     args = parser.parse_args(argv)
+    if args.d1_grid:
+        if args.cn_policy not in (None, "nearest_integer") or args.manifest or args.case:
+            parser.error("--d1-grid loads under input policy v2 only, from the grid manifest")
+        return load_fresh(args.root, args.output or args.root / "data/canonical-v2", args.d1_grid)
     manifest_path = args.manifest or args.root / "manifests/phyclone_panel.json"
     default_outputs = {None: "data/canonical", "nearest_integer": "data/canonical-v2",
                        "exclude_fractional": "data/canonical-v2/sensitivities/exclude_fractional"}

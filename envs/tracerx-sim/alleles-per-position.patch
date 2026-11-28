@@ -1,0 +1,15 @@
+--- a/src/conversion.py
++++ b/src/conversion.py
+@@ -9,7 +9,11 @@
+     df['PATIENT'] = patient_name
+     df['SAMPLE'] = df['Sample'].apply(lambda x: 'U_{}_SU_T1.R{}'.format(patient_name, x.split()[1]))
+     df = assign_chr_pos_correct(df, n_pos)
+-    df['REF'], df['ALT'] = np.array([np.tile(np.random.choice(nucleotides, 2, replace=False), n_sample) for i in range(n_pos)]).reshape(-1,2).T
++    # bench patch: the same draws in the same order, assigned by Variant_Position, so one mutation keeps one
++    # REF/ALT pair in every sample whatever the row order (rows are sample-major under the pinned pandas).
++    alleles = dict(zip(pd.unique(df['Variant_Position']), [np.random.choice(nucleotides, 2, replace=False) for i in range(n_pos)]))
++    df['REF'] = df['Variant_Position'].map(lambda p: alleles[p][0])
++    df['ALT'] = df['Variant_Position'].map(lambda p: alleles[p][1])
+     df['REF_COUNT'] = df['Total_Reads'] - df['Variant_Reads']
+     df['VAR_COUNT'] = df['Variant_Reads']
+     df['DEPTH'] = df['Total_Reads']
