@@ -6,6 +6,20 @@ Active: [PhyClone adapters and pilot change](openspec/changes/validate-phyclone-
 Also active: [CONIPHER adapters and pilot change](openspec/changes/validate-conipher-adapters-and-pilot/).
 Also active: [Pairtree and Orchard adapters and pilot change](openspec/changes/validate-pairtree-orchard-adapters-and-pilot/).
 Also active: [fastBE adapter and qualification amendments](openspec/changes/validate-fastbe-adapter-and-resolve-qualification-findings/).
+Also active: [shared input policy and evaluation core](openspec/changes/freeze-shared-input-policy-and-build-evaluation-core/) (all tasks done; archived after the four adapter changes).
+Also active: [fresh D1 grid and evaluation panel locks](openspec/changes/generate-fresh-d1-grid-and-lock-evaluation-panels/).
+Also active: [count-bootstrap resampler](openspec/changes/add-count-bootstrap-resampler/) and
+[resampling support and consensus selection](openspec/changes/add-resampling-support-and-consensus-selection/)
+(library code done; smoke and production runs pending).
+
+Planned (proposals only, no code yet), in recommended order:
+
+1. [Wire bootstrap and consensus execution](openspec/changes/wire-bootstrap-and-consensus-execution/) (§11–12)
+2. [Cross-method agreement and statistics](openspec/changes/add-cross-method-agreement-and-statistics/) (§12.4, §18)
+3. [Biopsy subsampling and D3 cohort](openspec/changes/add-biopsy-subsampling-and-d3-cohort/) (§7, §15)
+4. [Secondary metrics and robustness experiments](openspec/changes/add-secondary-metrics-and-robustness-experiments/) (§9.4.3, §14, §16, §17.2)
+5. [Main-benchmark runner](openspec/changes/add-main-benchmark-runner/) (§11.3, §17, §22)
+6. [Figures, tables and reproduction](openspec/changes/add-figures-tables-and-reproduction/) (§21–23)
 
 ## Layout
 
@@ -191,8 +205,9 @@ The [canonical schema](docs/canonical_schema.md) records the denominators and fl
 
 Licence requests were submitted on 2026-11-21 (America/Chicago) for
 [fastBE](https://github.com/raphael-group/fastBE/issues/2) and
-[pearsim](https://github.com/morrislab/pearsim/issues/1). Written confirmation and
-the 12-job native fastBE pilot remain open; the change stays active. All five
+[pearsim](https://github.com/morrislab/pearsim/issues/1). On 2026-11-30 confirmation was
+deferred to the user (not an open gate; both images stay local-only). The 12-job native
+fastBE pilot remains open; the change stays active. All five
 native pilots and the full-benchmark settings freeze remain open; B = 100 and 20–30 tumours per cell remain provisional.
 
 ## Shared input policy and evaluation
@@ -218,6 +233,49 @@ reference tables and any qualification score output are kept in ignored local
 paths. The input-policy report records input diagnostics, coverage and
 execution resources.
 
+## Fresh D1 grid and evaluation panels
+
+The [grid manifest](manifests/d1_grid.json) declares 11 cells per generator family
+(pearsim, CONIPHER family), 30 slots per cell, seeded attempts and the clean
+settings recorded in [the grid notes](docs/d1_grid.md). Generated inputs and truth
+are written to separate ignored roots under `data/generated/`. Panels are locked
+once, from design factors and slot indices only, after the structure pilot has
+recorded which cells are supported.
+
+```sh
+python3 -I scripts/d1_grid.py check
+python3 -I scripts/d1_grid.py pilot                                   # native x86-64 Linux host
+python3 -I scripts/d1_grid.py generate --family pearsim --cell <cell> # after the pilot; native host
+python3 -I scripts/d1_grid.py report                                  # needs the calibration block
+python3 -I scripts/evaluation_panels.py create                        # one-time lock, after the pilot
+python3 -I scripts/evaluation_panels.py check
+python3 -I scripts/evaluation_panels.py check --case <case-id> --panel <panel>
+openspec validate generate-fresh-d1-grid-and-lock-evaluation-panels --strict
+```
+
+Until the native structure pilot runs, only `d1_grid.py check` and the OpenSpec
+validation can pass; `evaluation_panels.py check` reports a missing
+`manifests/evaluation_panels.json`. `tests/test_grid_report_guard.py` checks
+`reports/d1_grid_generation.md` once that report exists: no method name next to an
+output, no accuracy metric name and no `runs/` path.
+
+## Count resampling and consensus selection
+
+The [resampling notes](docs/count_resampling.md) fix the Jeffreys-smoothed binomial
+baseline and the beta-binomial sensitivity with per-case ML ρ. The
+[consensus rule](docs/consensus_selection.md) selects an existing tree per method.
+Both are libraries (`scripts/count_bootstrap.py`, `scripts/consensus.py`); the only
+command available now is the ρ diagnostic:
+
+```sh
+python3 -I scripts/count_bootstrap.py rho-report   # writes reports/count_resampling_rho.md
+openspec validate add-count-bootstrap-resampler --strict
+openspec validate add-resampling-support-and-consensus-selection --strict
+```
+
+Running replicates through the five tools and selecting consensus trees needs the
+runner bindings and CLIs planned in `wire-bootstrap-and-consensus-execution`.
+
 ## Restrictions
 
 - **TRACERx421 (D3)** data from Zenodo 7822002/7683605 is academic-use only. Keep it under `data/`
@@ -226,5 +284,6 @@ execution resources.
 - **Zenodo 15065504 (D1/D2)** is CC BY 4.0 and may be redistributed with attribution.
 - **fastBE** (no stated licence) and **pearsim** (no licence file): the `fastbe` and `pearsim` images
   are local-only. Do not push them to a registry or distribute them until permission is confirmed.
+  Confirmation is deferred to the user (2026-11-30) and is not an open benchmark gate.
 - Timings measured on Apple Silicon are emulated (`"emulated": true` in `execution.json`). Use them
   for validation only, never for sizing the benchmark.

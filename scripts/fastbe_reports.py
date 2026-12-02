@@ -34,8 +34,8 @@ GATES = (
     "Only synthetic-oracle preprocessing reads true partitions and excludes truth clone −1 "
     "with reason oracle_truth_noise; those mutations remain unresolved excluded against the "
     "fixed universe. Estimated, clustervars and archived-study inputs never read this label. "
-    "fastBE and pearsim licences remain unconfirmed in writing: images and derived artifacts "
-    "remain local-only and cannot be redistributed. Native pilots and the full-benchmark "
+    "fastBE and pearsim licence confirmation is deferred to the user (decision 2026-11-30) and "
+    "is not an open gate; images and derived artifacts stay local-only and are not redistributed. Native pilots and the full-benchmark "
     "settings freeze remain open; B = 100 and 20–30 tumours per cell are provisional. "
     "D3 is a CONIPHER-derived cohort with no independent published-tree reference. "
     "Restricted identifiers, mappings and derived tables remain under ignored data/ and runs/."
@@ -204,6 +204,8 @@ def licence_requests(root):
             lines.append(f"{tool}: licence confirmation requested {date} (America/Chicago) through "
                          f"[the upstream GitHub issue]({url}); "
                          + ("written confirmation recorded." if request.get("response") and request.get("redistributable") is True
+                            else "confirmation deferred to the user (2026-11-30), not an open gate; "
+                                 "redistribution remains blocked." if request.get("status") == "deferred_user_follow_up"
                             else "awaiting written confirmation; redistribution remains blocked."))
     return " ".join(lines) or "No recorded licence-confirmation request is available."
 

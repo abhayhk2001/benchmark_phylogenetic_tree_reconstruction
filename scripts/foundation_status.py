@@ -81,7 +81,10 @@ def main():
     for tool, request in requests.items():
         lines.append(f"- **{tool}**: requested {request['request_date']} ({request['timezone']}) via "
                      f"[{request['channel']}]({request['url']}); {request['status']}. "
-                     "Image and derived artifacts remain local-only pending written confirmation.")
+                     + ("Confirmation is deferred to the user (decision "
+                        f"{request['decision']['date']}) and is not an open gate. "
+                        if request.get("status") == "deferred_user_follow_up" else "")
+                     + "Image and derived artifacts remain local-only pending written confirmation.")
     lines.append("")
 
     lines += ["## Dataset acquisition", "",
@@ -120,9 +123,12 @@ def main():
         blockers.append("D3 eligibility audit not run.")
     lines.append("")
 
+    deferred = {tool for tool, request in requests.items() if request.get("status") == "deferred_user_follow_up"}
     blockers += [
-        "fastBE licence is not stated in its repository; the `fastbe` image is local-only until confirmed.",
-        "pearsim has no licence file; the `pearsim` image is local-only until confirmed.",
+        *(["fastBE licence is not stated in its repository; the `fastbe` image is local-only until confirmed."]
+          if "fastBE" not in deferred else []),
+        *(["pearsim has no licence file; the `pearsim` image is local-only until confirmed."]
+          if "pearsim" not in deferred else []),
         "CONIPHER runs R 4.0.2 (every bioconda `conipher` build requires R < 4.1), not the README's R 4.1.3.",
         "Upstream pearsim fails for `G=0` and with `--write-numpy`; fresh-simulation work must handle this "
         "before generating `G=0` cells.",

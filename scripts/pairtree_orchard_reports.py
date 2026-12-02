@@ -28,7 +28,7 @@ LIMITATIONS = (
     "unresolved excluded mass in the fixed universe. The one-copy estimator/multiplicity and "
     "fractional-CN eligibility decisions remain open items for the settings freeze. "
     "Full-benchmark B = 100 and 20–30 tumours per cell remain provisional pending native pilots, "
-    "fresh held-out simulations and the remaining comparator/licence gates. D3 has no independent "
+    "fresh held-out simulations and the remaining comparator gates (fastBE/pearsim licence confirmation is deferred to the user and is not a gate; those artifacts stay local-only). D3 has no independent "
     "published-tree reference: the cohort and trees are CONIPHER-derived; published outputs never "
     "select inputs, partitions, settings or eligibility."
 )

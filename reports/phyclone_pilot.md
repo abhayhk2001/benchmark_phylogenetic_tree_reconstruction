@@ -22,7 +22,7 @@ Timeouts and unavailable peak-RSS readings remain recorded; missing measurements
 
 ## Full-benchmark readiness
 
-Open gates include native representative/hard-case timing and stability, comparator adapters/pilots, fresh held-out simulations, and remaining licence confirmation. B = 100 and 20–30 tumours per cell remain provisional. PhyClone qualification alone does not freeze comparator settings or full-benchmark capacity. Archived D1 qualification cases do not replace the fresh simulation grid. D3 identifiers and derived tables remain confined to ignored local paths.
+Open gates include native representative/hard-case timing and stability, comparator adapters/pilots, and fresh held-out simulations. fastBE/pearsim licence confirmation is deferred to the user and is not a gate; those artifacts stay local-only. B = 100 and 20–30 tumours per cell remain provisional. PhyClone qualification alone does not freeze comparator settings or full-benchmark capacity. Archived D1 qualification cases do not replace the fresh simulation grid. D3 identifiers and derived tables remain confined to ignored local paths.
 
 ## Reproduction
 

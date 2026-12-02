@@ -9,7 +9,7 @@ class LicenceGateTests(unittest.TestCase):
         requests = json.loads((root / "manifests/sources.json").read_text())["licence_requests"]
         pins = json.loads((root / "envs/pins.json").read_text())
         for source, image in (("fastBE", "fastbe"), ("pearsim", "pearsim")):
-            self.assertEqual(requests[source]["status"], "awaiting_written_confirmation")
+            self.assertIn(requests[source]["status"], ("awaiting_written_confirmation", "deferred_user_follow_up"))
             self.assertIsNone(requests[source]["response"])
             self.assertFalse(requests[source]["redistributable"])
             self.assertTrue(requests[source]["url"].startswith(pins["sources"][source]["repo"] + "/issues/"))

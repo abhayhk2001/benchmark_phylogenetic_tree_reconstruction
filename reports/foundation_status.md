@@ -1,6 +1,6 @@
 # Foundation Status: prepare-benchmark-environments-and-data
 
-Generated 2026-11-22T03:37:26+00:00 by `scripts/foundation_status.py`.
+Generated 2026-11-30T22:42:11+00:00 by `scripts/foundation_status.py`.
 
 ## Software versions
 
@@ -13,8 +13,8 @@ Generated 2026-11-22T03:37:26+00:00 by `scripts/foundation_status.py`.
 | `fastbe` | fastBE `c4613f0466` (v1.1.0-5-gc4613f0) | NOT STATED - confirm before redistribution | **no (local only)** | `577b76cedbe3` | 0.03 GB |
 | `orchard` | orchard `5d19f32cc8` (HEAD 2025-01-28)<br>projectppm `8f2882a41b` (HEAD 2026-11-20) | MIT<br>see repository | yes | `6d0455a2b08c` | 0.30 GB |
 | `pyclone-vi` | pyclone-vi `07306831a9` (0.2.0) | GPL-3.0 | yes | `7815e7c350ae` | 0.21 GB |
-| `pearsim` | pearsim `f22db4856d` (HEAD 2021-04-28)<br>pairtree `13e33dd5e1` (v1.0.1-5-g13e33dd)<br>pairtree-experiments `bd04426504` (HEAD 2020-12-17) | NO LICENCE FILE - confirm before redistribution<br>MIT<br>see repository | **no (local only)** | `1021c85a616c` | 0.69 GB |
-| `tracerx-sim` | TRACERx_simulation_tool `facd2d707d` (HEAD 2025-04-03) | BSD-3-Clause | yes | `133e9f14d5a2` | 0.20 GB |
+| `pearsim` | pearsim `f22db4856d` (HEAD 2021-04-28)<br>pairtree `13e33dd5e1` (v1.0.1-5-g13e33dd)<br>pairtree-experiments `bd04426504` (HEAD 2020-12-17) | NO LICENCE FILE - confirm before redistribution<br>MIT<br>see repository | **no (local only)** | `d50b1c4a962a` | 0.69 GB |
+| `tracerx-sim` | TRACERx_simulation_tool `facd2d707d` (HEAD 2025-04-03) | BSD-3-Clause | yes | `c139a05e56d4` | 0.20 GB |
 
 Locked package sets live in `envs/<image>/lock/` (`requirements.txt`/`conda-explicit.txt` inputs; `installed-*.txt` exports). Base images are digest-pinned in each Dockerfile.
 
@@ -40,8 +40,8 @@ Locked package sets live in `envs/<image>/lock/` (`requirements.txt`/`conda-expl
 
 ## Upstream licence confirmation
 
-- **fastBE**: requested 2026-11-21 (America/Chicago) via [GitHub upstream issue](https://github.com/raphael-group/fastBE/issues/2); awaiting_written_confirmation. Image and derived artifacts remain local-only pending written confirmation.
-- **pearsim**: requested 2026-11-21 (America/Chicago) via [GitHub upstream issue](https://github.com/morrislab/pearsim/issues/1); awaiting_written_confirmation. Image and derived artifacts remain local-only pending written confirmation.
+- **fastBE**: requested 2026-11-21 (America/Chicago) via [GitHub upstream issue](https://github.com/raphael-group/fastBE/issues/2); deferred_user_follow_up. Confirmation is deferred to the user (decision 2026-11-30) and is not an open gate. Image and derived artifacts remain local-only pending written confirmation.
+- **pearsim**: requested 2026-11-21 (America/Chicago) via [GitHub upstream issue](https://github.com/morrislab/pearsim/issues/1); deferred_user_follow_up. Confirmation is deferred to the user (decision 2026-11-30) and is not an open gate. Image and derived artifacts remain local-only pending written confirmation.
 
 ## Dataset acquisition
 
@@ -84,7 +84,5 @@ Decision: **include**. Protocol §7.6 contingency: **not activated**. See `repor
 ## Remaining blockers and follow-ups
 
 - Re-measure example and pilot timings on the native x86-64 Linux benchmark host.
-- fastBE licence is not stated in its repository; the `fastbe` image is local-only until confirmed.
-- pearsim has no licence file; the `pearsim` image is local-only until confirmed.
 - CONIPHER runs R 4.0.2 (every bioconda `conipher` build requires R < 4.1), not the README's R 4.1.3.
 - Upstream pearsim fails for `G=0` and with `--write-numpy`; fresh-simulation work must handle this before generating `G=0` cells.

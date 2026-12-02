@@ -1,0 +1,37 @@
+{
+  "_comment": "Mapped adapter outputs on the original input for a 3-mutation case (m1, m2, m3). Shapes follow morris_adapter.map_native / canonical_trees.json, conipher_adapter.map_native, trace_validation.json and fastbe canonical_tree.json.",
+  "pairtree": {
+    "representative": {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"m1": "1", "m2": "2", "m3": "2"}, "count": 1},
+    "representative_index": 0,
+    "trees": [
+      {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"m1": "1", "m2": "2", "m3": "2"}, "count": 1, "weight": 0.7},
+      {"root": "0", "parents": {"1": "0", "2": "0"}, "assignments": {"m1": "1", "m2": "2", "m3": "2"}, "count": 1, "weight": 0.3}
+    ]
+  },
+  "orchard": {
+    "representative": {"root": "0", "parents": {"1": "0", "2": "0"}, "assignments": {"m1": "1", "m2": "2", "m3": "2"}, "count": 1},
+    "representative_index": 1,
+    "trees": [
+      {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"m1": "1", "m2": "2", "m3": "2"}, "count": 1, "weight": 0.5},
+      {"root": "0", "parents": {"1": "0", "2": "0"}, "assignments": {"m1": "1", "m2": "2", "m3": "2"}, "count": 1, "weight": 0.5}
+    ]
+  },
+  "conipher": [
+    {"root": "root", "parents": {"A": "root", "B": "A"}, "assignments": {"m1": "A", "m2": "B"}},
+    [
+      {"root": "root", "parents": {"A": "root", "B": "A"}, "assignments": {"m1": "A", "m2": "B"}},
+      {"root": "root", "parents": {"B": "root", "A": "B"}, "assignments": {"m1": "A", "m2": "B"}}
+    ],
+    {"m3": {"stage": "conipher-native", "reasons": ["small_cluster_or_absent_from_tree"]}},
+    []
+  ],
+  "phyclone": {
+    "map_tree_index": 1,
+    "trees": [
+      {"root": "root", "parents": {"0": "root", "1": "0"}, "assignments": {"m1": "0", "m2": "1", "m3": "1"}, "count": 6},
+      {"root": "root", "parents": {"0": "root", "1": "root"}, "assignments": {"m1": "0", "m2": "1", "m3": "-1"}, "count": 3},
+      {"root": "root", "parents": {"x": "root", "y": "x"}, "assignments": {"m1": "x", "m2": "y", "m3": "y"}, "count": 1}
+    ]
+  },
+  "fastbe": {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"m1": "1", "m2": "2", "m3": "1"}, "count": 1}
+}

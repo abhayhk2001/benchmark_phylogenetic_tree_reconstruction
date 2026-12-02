@@ -1,0 +1,20 @@
+{
+  "_comment": "Hand-computed in tests/test_consensus.py. d is canonically excluded (fully unresolved pairs); replicate 1 puts c on clone -1 and replicate 3 failed (partial unresolved mass); native:1 leaves c unresolved.",
+  "method": "pairtree",
+  "universe": ["a", "b", "c", "d"],
+  "excluded": {"d": {"stage": "preprocessing", "reasons": ["missing_sample"]}},
+  "clusters": {"a": "1", "b": "2", "c": "2"},
+  "replicates": [
+    {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"a": "1", "b": "2", "c": "2"}},
+    {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"a": "1", "b": "2", "c": "-1"}},
+    {"root": "0", "parents": {"1": "0", "2": "0"}, "assignments": {"a": "1", "b": "2", "c": "2"}},
+    null
+  ],
+  "representative": {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"a": "1", "b": "2", "c": "2"}},
+  "native": [
+    {"root": "0", "parents": {"1": "0", "2": "0"}, "assignments": {"a": "1", "b": "2", "c": "2"}},
+    {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"a": "1", "b": "2", "c": "-1"}},
+    {"root": "0", "parents": {"1": "0"}, "assignments": {"a": "1", "b": "1", "c": "1", "d": "1"}},
+    {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"b": "1", "a": "2", "c": "2"}}
+  ]
+}

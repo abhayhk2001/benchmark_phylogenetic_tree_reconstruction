@@ -21,7 +21,7 @@
   - caps of 900 s / 300 s for validation and 3,600 s / 6 GiB for the pilot, with budgets of 4 and 30 CPU-hours.
 
   Verify with unit tests that reject a changed source hash, an undeclared case, mode or setting, and a D3 identifier.
-- [ ] 1.3 Request licence confirmation from the fastBE and pearsim maintainers through an upstream issue or by email. Record the request date, channel and response in `manifests/sources.json` and the foundation status output. Until a licence is confirmed, verify that `build_images.sh` still marks both images local-only and that no fastBE- or pearsim-derived artifact sits in a distributable path. Leave this task unchecked until a licence is confirmed in writing.
+- [x] 1.3 Request licence confirmation from the fastBE and pearsim maintainers through an upstream issue or by email. Record the request date, channel and response in `manifests/sources.json` and the foundation status output. Until a licence is confirmed, verify that `build_images.sh` still marks both images local-only and that no fastBE- or pearsim-derived artifact sits in a distributable path. Requested 2026-11-21 through the upstream issues. **Decision 2026-11-30:** confirmation is deferred to the user, who follows up out of band and reports back. It is not an open gate for this change or the benchmark. Redistribution stays blocked (`redistributable: false`, local-only images) until written confirmation is recorded in `manifests/sources.json`.
 
 ## 2. fastBE Conversion and Execution
 
@@ -122,10 +122,11 @@ derived files are preserved (four historical partial noise-oracle files were
 retained in the separate historical directory). No restricted identifiers or
 raw/derived artifacts occur in tracked/distributable paths.
 
-Tasks 1.3 and 4.2 remain unchecked. Licence requests were submitted on 2026-11-21
+Task 4.2 remains unchecked. Licence requests were submitted on 2026-11-21
 through [fastBE issue 2](https://github.com/raphael-group/fastBE/issues/2) and
-[pearsim issue 1](https://github.com/morrislab/pearsim/issues/1); no written
-confirmation has been received. This Darwin/arm64 host provides emulated
+[pearsim issue 1](https://github.com/morrislab/pearsim/issues/1). On 2026-11-30
+confirmation was deferred to the user and is no longer an open gate; redistribution
+stays blocked until written confirmation is recorded. This Darwin/arm64 host provides emulated
 correctness evidence, not the required 12-job native x86-64 Linux pilot. Images
 and derived artifacts remain local-only; no native settings/capacity
 recommendation is made. The change remains active and is not archived.

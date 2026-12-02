@@ -1,0 +1,12 @@
+{
+  "_comment": "Hand-computed in tests/test_consensus.py. Three replicates give a->b, b->a and separate branches support 1/3 each.",
+  "universe": ["a", "b"],
+  "replicates": [
+    {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"a": "1", "b": "2"}},
+    {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"b": "1", "a": "2"}},
+    {"root": "0", "parents": {"1": "0", "2": "0"}, "assignments": {"a": "1", "b": "2"}}
+  ],
+  "ancestor": {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"a": "1", "b": "2"}},
+  "same_clone": {"root": "0", "parents": {"1": "0"}, "assignments": {"a": "1", "b": "1"}},
+  "reverse": {"root": "0", "parents": {"1": "0", "2": "1"}, "assignments": {"b": "1", "a": "2"}}
+}

@@ -37,9 +37,14 @@
       "channel": "GitHub upstream issue",
       "url": "https://github.com/raphael-group/fastBE/issues/2",
       "pinned_commit": "c4613f0466b14e4e6626d8a0417285438a3c5d52",
-      "status": "awaiting_written_confirmation",
+      "status": "deferred_user_follow_up",
       "response": null,
-      "redistributable": false
+      "redistributable": false,
+      "decision": {
+        "date": "2026-11-30",
+        "by": "user",
+        "note": "Not a main algorithm/generator for the benchmark; the user follows up out of band and reports back. Not a benchmark gate. Redistribution stays blocked until written confirmation is recorded."
+      }
     },
     "pearsim": {
       "request_date": "2026-11-21",
@@ -47,9 +52,14 @@
       "channel": "GitHub upstream issue",
       "url": "https://github.com/morrislab/pearsim/issues/1",
       "pinned_commit": "f22db4856d85017cf4ce0c0116645d5378568a52",
-      "status": "awaiting_written_confirmation",
+      "status": "deferred_user_follow_up",
       "response": null,
-      "redistributable": false
+      "redistributable": false,
+      "decision": {
+        "date": "2026-11-30",
+        "by": "user",
+        "note": "Not a main algorithm/generator for the benchmark; the user follows up out of band and reports back. Not a benchmark gate. Redistribution stays blocked until written confirmation is recorded."
+      }
     }
   },
   "assets": [
