@@ -5,6 +5,8 @@ Decisions and reasons: docs/consensus_selection.md.
 """
 from __future__ import annotations
 
+import argparse
+from collections import Counter
 import json
 import math
 from pathlib import Path
@@ -352,3 +354,56 @@ def consensus_rows(universe, tree, *, clusters, excluded, run_id, mode):
     """The selected tree as a single-tree pair table, scored exactly like a representative table."""
     return c.pair_rows(universe, [{**tree, "count": 1}], clusters=clusters, excluded=excluded, run_id=run_id,
                        mode=mode, identity=CONSENSUS_IDENTITY, normalization=CONSENSUS_NORMALIZATION)
+
+
+def select_ledger(ledger, *, root=ROOT):
+    from bootstrap_execution import write_text
+    from count_bootstrap import shared_clusters
+    from replicate_runners import collect
+    from run_in_env import require_local_inputs
+
+    root = Path(root).resolve()
+    counts = Counter()
+    for group, path in collect(ledger, root=root):
+        case_id, method, mode = (group[key] for key in ("case_id", "method", "mode"))
+        resampler, replicates = group["resampler"], group["replicates"]
+        output = path.parent / "selections" / resampler / case_id / method
+        require_local_inputs(path.parent, [output])
+        output.mkdir(parents=True, exist_ok=True)
+        original = group["original"]
+        partition = shared_clusters(case_id, mode, root=root) if original else None
+        if original and partition is not None:
+            run_id, representative, native = original
+            clusters, excluded = partition
+            metadata, observations = c.read_case(root / c.policy_root("canonical", "v2") / case_id)
+            record = select_consensus(method, metadata, observations, representative, native, replicates,
+                                      clusters=clusters, excluded=excluded, run_id=f"{run_id}-{resampler}",
+                                      mode=mode, output_dir=output)
+            record.update(status="selected", original_run_id=run_id)
+        else:
+            record = {"status": "not_selectable", "case_id": case_id, "method": method, "preprocessing_mode": mode,
+                      "reason": "missing_validated_original_run" if original is None else "missing_original_partition",
+                      "replicates_planned": len(replicates), "replicates_failed": sum(tree is None for tree in replicates)}
+        record["resampler"] = resampler
+        write_text(output / "selection.json", json.dumps(record, indent=2, allow_nan=False) + "\n")
+        counts[record["status"]] += 1
+    return dict(sorted(counts.items()))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("select",))
+    parser.add_argument("--ledger", required=True, type=Path)
+    parser.add_argument("--root", type=Path, default=ROOT)
+    args = parser.parse_args(argv)
+    try:
+        counts = select_ledger(args.ledger, root=args.root)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"consensus selection failed: {exc}", file=sys.stderr)
+        return 1
+    print(f"{sum(counts.values())} consensus records: {counts}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

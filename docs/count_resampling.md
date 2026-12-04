@@ -141,23 +141,16 @@ python3 -I scripts/count_bootstrap.py rho-report    # reports/count_resampling_r
 python3 -I -m unittest discover -s tests -p test_count_bootstrap.py
 ```
 
-`export_replicate` runs the unchanged v2 preprocessing and the five adapter
-exports inside a replicate root. `drive` runs case × replicate × method. For the
-main phase it calls `runner_guard` for every case before it writes anything. It
-keeps every failure as `run_failed`, whether in replicate preparation or in a
-tool, and checks that the outcome count equals the plan.
+`export_replicate` prepares the v2 adapter inputs inside each replicate root.
+Estimated clustering writes its execution record alongside the corresponding
+replicate. Archived-study mode stages the archived partition input after checking
+its source hash. Replicate run IDs carry the resampler and index.
 
-### Open integration point
+`count_bootstrap.py smoke` writes a plan and one ledger row per planned outcome
+under `runs/count-bootstrap/`. The archived-case smoke covered both resamplers,
+three replicates and all five methods. `consensus.py select` consumes the ledger
+and writes a selection record per method and resampler. Use the commands in the
+[benchmark README](../README.md#count-resampling-and-consensus-selection).
 
-Synthetic-oracle preprocessing runs on a replicate root unchanged. Estimated
-(PyClone-VI) and clustervars clustering go through
-`phyclone_preprocess.wrapped`, which needs two changes first:
-
-- `run_in_env.py` always writes under the repository's own `runs/`, while
-  `wrapped` reads `root/runs`.
-- Run IDs are keyed on the case ID, so a replicate's run would collide with the
-  base case's run.
-
-Archived-study mode reads `root/data/extracted`, which a replicate root does not
-contain. The tool runners also need a replicate-root entry point. These are
-needed before the smoke run (task 5.1) in any mode other than synthetic-oracle.
+`count_bootstrap.py run` checks the uncertainty panel and the frozen settings
+before writing any replicate. The freeze supplies B and the beta-binomial scope.

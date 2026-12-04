@@ -22,8 +22,11 @@ INPUT_FIELDS = ("mutation_id", "sample_id", "ref_counts", "alt_counts", "major_c
 STATES = ("a_ancestor_b", "b_ancestor_a", "same_clone", "separate_branches")
 REASONS = ("excluded", "lost_or_outlier", "run_failed")
 ORACLE_TRUTH_NOISE = "oracle_truth_noise"
+FULL_DATA_PARTITION_EXCLUSION = "not_in_full_data_partition"
+SUBSET_MODES = ("common-cluster", "available-data")
+RECOMMENDED_MODE = "recommended-workflow"
 MODES = ("estimated-pyclone-vi", "synthetic-oracle", "archived-hgsoc-study",
-         "clustervars-sensitivity")
+         "clustervars-sensitivity", *SUBSET_MODES, RECOMMENDED_MODE)
 INPUT_POLICIES = ("v1", "v2")
 
 
@@ -33,6 +36,13 @@ def policy_fields(policy):
     if policy == "v2":
         return {"input_policy": "v2", "cn_policy": "nearest_integer", "estimator": "multiplicity_aware"}
     raise ValueError("unknown input policy")
+
+
+def case_modes(metadata):
+    """Early fresh D1 records predate the explicit modes on their case metadata."""
+    if metadata.get("source") == "d1-grid":
+        return metadata.get("preprocessing_modes", MODES[:2])
+    return metadata["preprocessing_modes"]
 
 
 def input_policy(artifact):
@@ -175,6 +185,8 @@ def partition_exclusions(observations, declared, mode):
         expected = baseline.get(mutation, {"reasons": []})["reasons"]
         if mode == "synthetic-oracle" and ORACLE_TRUTH_NOISE in reasons:
             expected = sorted(set(expected) | {ORACLE_TRUTH_NOISE})
+        if mode == "common-cluster" and FULL_DATA_PARTITION_EXCLUSION in reasons:
+            expected = sorted(set(expected) | {FULL_DATA_PARTITION_EXCLUSION})
         if not reasons or reasons != expected:
             raise ValueError("shared partition exclusion differs from declared mode policy")
     return declared

@@ -27,5 +27,5 @@ Groups 1–4 can run on this host. Task 5.2 is gated on the locked uncertainty p
 
 ## 5. Smoke and Production
 
-- [ ] 5.1 Emulated smoke run: 1 archived qualification case × B = 3 × both resamplers × 5 tools, in a non-main phase. Verify that 30 outcomes are accounted for and that no accuracy is computed or published.
+- [x] 5.1 Emulated smoke run: 1 archived qualification case × B = 3 × both resamplers × 5 tools, in a non-main phase. Verify that 30 outcomes are accounted for and that no accuracy is computed or published.
 - [ ] 5.2 Production replicates for the locked uncertainty panel at the frozen B and beta-binomial scope (native host). Verify full outcome accounting against panel × B × methods.

@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 import csv
+import fcntl
 import gzip
 import hashlib
 import io
-from itertools import combinations
+from itertools import combinations, zip_longest
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical
@@ -77,12 +81,14 @@ def hgsoc_losses(tree, assignments, ancestors):
 
 def pair_rows(mutations, assignments, ancestors, *, losses=None, kind="truth"):
     """Yield every fixed-universe pair in canonical lexicographic key order."""
-    if kind not in ("truth", "study_reference", "restricted_reference"):
+    reasons = {"truth": "truth_noise", "study_reference": "not_in_reference",
+               "restricted_reference": "not_in_reference", "reference_hypothesis": "not_in_published_tree"}
+    if kind not in reasons:
         raise ValueError(f"unknown reference kind: {kind}")
     universe = sorted(mutations)
     if len(universe) != len(set(universe)):
         raise ValueError("duplicate mutation in reference universe")
-    missing_reason = "truth_noise" if kind == "truth" else "not_in_reference"
+    missing_reason = reasons[kind]
     restricted = kind == "restricted_reference"
     clone_ids = {m: assignments.get(m, "-1") for m in universe}
     losses = losses or {}
@@ -204,15 +210,159 @@ def build(case_dir, output_root=None, *, root=ROOT):
     return result
 
 
+def build_full_data(case_dir, method, table, *, root=ROOT):
+    """Use a validated D3 full-data representative as a method-dependent reference."""
+    import evaluate
+    import input_policy_panel
+    from run_in_env import require_local_inputs
+
+    root, case_dir, table = Path(root).resolve(), Path(case_dir).resolve(), Path(table).resolve()
+    require_local_inputs(root / "data", [case_dir])
+    require_local_inputs(root / "runs", [table])
+    metadata, _ = canonical.read_case(case_dir)
+    case_id = metadata["case_id"]
+    if (method not in input_policy_panel.TOOLS or metadata["dataset"] != "D3" or Path(case_id).name != case_id
+            or not case_id.startswith("D3-") or metadata.get("biopsy_subset")):
+        raise ValueError("a D3 full-data case and a known method are required")
+    case_policy = canonical.input_policy(metadata)
+    outcome = json.loads((table.parent.parent / "result.json").read_text())
+    if (outcome["case_id"] != case_id or outcome["failure_class"] is not None
+            or outcome["input_policy"] != case_policy or not outcome["run_id"].startswith(method + "-")):
+        raise ValueError("full-data reference requires a validated representative for the requested method and case")
+    universe = sorted(metadata["universe"]["mutations"])
+
+    def states():
+        with ExitStack() as stack:
+            rows = evaluate._tsv_rows(stack, table, evaluate.METHOD_FIELDS, defaults={"input_policy": "v1"})
+            for keys, row in zip_longest(combinations(universe, 2), rows):
+                if row is None or keys != row[:2]:
+                    raise ValueError("full-data representative pair keys differ from the fixed universe")
+                if (row[-5] != outcome["run_id"] or row[-4] != outcome["preprocessing_mode"] or row[-1] != case_policy
+                        or row[-3] not in ("representative", "map", "native_default_tree")):
+                    raise ValueError("full-data reference requires the original representative pair table")
+                mass, unresolved, _, _ = evaluate._prediction(row[2:9])
+                _, state = evaluate._decision(mass, False)
+                if unresolved >= 0.5 or state == "unresolved":
+                    yield *keys, "undefined", "unresolved_full_data", ""
+                else:
+                    yield *keys, state, "", ""
+
+    return write_hypothesis(root, metadata, f"full_data_{method}", method, states(),
+                            {"full_data_run_id": outcome["run_id"], "full_data_pairs_sha256": canonical.sha256(table)})
+
+
+def write_hypothesis(root, metadata, name, source, rows, provenance):
+    from run_in_env import require_local_inputs
+
+    case_id = metadata["case_id"]
+    directory = root / "data/reference" / case_id / name
+    require_local_inputs(root / "data", [directory])
+    directory.mkdir(parents=True, exist_ok=True)
+    mutations = len(metadata["universe"]["mutations"])
+    count = mutations * (mutations - 1) // 2
+    undefined = Counter()
+    with tempfile.TemporaryDirectory(dir=directory) as staging:
+        target = Path(staging) / "pairs.tsv.gz"
+        with (target.open("wb") as raw,
+              gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=1) as archive,
+              io.TextIOWrapper(archive, newline="") as stream):
+            writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+            writer.writerow(FIELDS)
+            for row in rows:
+                writer.writerow(row)
+                if row[2] == "undefined":
+                    undefined[row[3]] += 1
+        result = {"dataset": "D3", "case_id": case_id, "patient_id": metadata["patient_id"],
+                  "tumour_id": metadata["tumour_id"], "input_policy": canonical.input_policy(metadata),
+                  "kind": "reference_hypothesis", "reference_kind": "reference_hypothesis",
+                  "reference_name": name, "depends_on": source, "mutation_count": mutations,
+                  "defined_count": count - undefined.total(), "pair_count": count,
+                  "undefined_counts": dict(undefined), "pairs_sha256": canonical.sha256(target), **provenance}
+        receipt = Path(staging) / "metadata.json"
+        receipt.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        target.replace(directory / target.name)
+        receipt.replace(directory / receipt.name)
+    return result
+
+
+def build_published(case_dir, *, root=ROOT):
+    from run_in_env import checksum_tree, require_local_inputs
+
+    root, case_dir = Path(root).resolve(), Path(case_dir).resolve()
+    require_local_inputs(root / "data", [case_dir])
+    metadata_path = case_dir / "metadata.json"
+    metadata = json.loads(metadata_path.read_text())
+    if metadata["dataset"] != "D3" or metadata["case_id"] != case_dir.name or not case_dir.name.startswith("D3-"):
+        raise ValueError("published tree requires a canonical D3 case")
+    filenames = ("20221109_TRACERx421_phylogenetic_trees.rds", "20221109_TRACERx421_mutation_table.fst")
+    inputs = [root / "data/raw/D3" / name for name in filenames]
+    with (root / "reports/acquisition_inventory.tsv").open(newline="") as stream:
+        inventory = {row["local_path"]: row for row in csv.DictReader(stream, delimiter="\t") if row["collection"] == "D3"}
+    sources = {}
+    for path in inputs:
+        row = inventory[str(path.relative_to(root))]
+        sources[path.name] = canonical.sha256(path)
+        if int(row["size"]) != path.stat().st_size or row["sha256"] != sources[path.name]:
+            raise ValueError("published reference source differs from its verified acquisition")
+    inputs += [metadata_path, root / "scripts/d3_published_reference.R"]
+    hashes = checksum_tree(inputs)
+    identity = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    run_id = f"d3-published-reference-{identity[:20]}"
+    run = root / "runs" / run_id
+    execution = run / "execution.json"
+    run.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = run.with_name(f".{run_id}.lock")
+    require_local_inputs(run.parent, [run, lock_path])
+    with lock_path.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not execution.is_file():
+            if run.exists():
+                run.rename(run.with_name(f"{run_id}-incomplete-{uuid4().hex}"))
+            command = [sys.executable, "-I", str(root / "scripts/run_in_env.py"), "--image", "inspect",
+                       "--run-id", run_id, "--timeout", "300"]
+            for path in inputs:
+                command.extend(("--input", str(path)))
+            subprocess.run([*command, "--", "Rscript", "/inputs/d3_published_reference.R"], check=True)
+    record = json.loads(execution.read_text())
+    if record["exit_status"] or record["inputs"]["checksums_before"] != hashes or not record["inputs"]["unchanged"]:
+        raise ValueError("published reference extraction is missing or failed verification")
+    tree = json.loads((run / "out/tree.json").read_text())
+    if tree["assignments"] == []:
+        tree["assignments"] = {}
+    universe = metadata["universe"]["mutations"]
+    if set(tree["assignments"]) - set(universe):
+        raise ValueError("published tree maps mutations outside the canonical universe")
+    ancestors = canonical.validate_tree(tree)
+    rows = pair_rows(universe, tree["assignments"], ancestors, kind="reference_hypothesis")
+    return write_hypothesis(root, metadata, "published_reference", "conipher", rows,
+                            {"source_hashes": sources, "extraction_inputs_sha256": hashes})
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--canonical-root", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--case", action="append", required=True)
+    d3 = parser.add_mutually_exclusive_group()
+    d3.add_argument("--published", action="store_true", help="build the selected D3 published reference")
+    d3.add_argument("--full-data", metavar="METHOD", help="build a D3 reference from an original representative")
+    parser.add_argument("--representative", type=Path)
     args = parser.parse_args(argv)
+    if bool(args.full_data) != bool(args.representative) or (args.full_data and len(args.case) != 1):
+        parser.error("--full-data requires --representative and exactly one D3 case")
     source = args.canonical_root or args.root / "data/canonical-v2"
     for case_id in args.case:
+        if args.published or args.full_data:
+            if args.output or Path(case_id).name != case_id or not case_id.startswith("D3-"):
+                parser.error("D3 references require a D3 case and the default ignored output")
+            try:
+                result = (build_published(source / case_id, root=args.root) if args.published else
+                          build_full_data(source / case_id, args.full_data, args.representative, root=args.root))
+            except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+                parser.error(f"D3 reference generation failed ({type(exc).__name__}). See the local execution record.")
+            print(f"{result['reference_name']}: {result['defined_count']} defined of {result['pair_count']} D3 pairs")
+            continue
         if Path(case_id).name != case_id or not case_id.startswith(("D1-", "D2-")):
             parser.error("--case must be a D1 or D2 panel identifier")
         result = build(source / case_id, args.output, root=args.root)

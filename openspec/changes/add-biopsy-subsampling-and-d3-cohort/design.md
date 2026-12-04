@@ -36,7 +36,7 @@ A subset case keeps the parent's mutation universe. A mutation with no measured 
 - `common-cluster`: the partition is the full-data `estimated-pyclone-vi` partition restricted to retained mutations. The metadata states that it uses information from biopsies that were not retained.
 - `available-data`: PyClone-VI re-runs on the retained samples with the same settings and seed rule as the full-data run.
 
-Neither version may read full-data clusters or TRACERx PhyloCCFs (§15.2). This is enforced by the leakage test, extended to the subset writer.
+Only `common-cluster` may read full-data clusters. Both versions exclude TRACERx PhyloCCFs from preprocessing (§15.2). The leakage tests cover the subset writer and both preprocessing modes.
 
 ### D4. D3 panel scope — open decision for the user
 

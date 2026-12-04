@@ -9,13 +9,16 @@ assert_unique_ids <- function(x) {
   if (anyDuplicated(ids$normalized) || any(!nzchar(ids$normalized))) stop("normalized identifier collision or empty identifier")
 }
 
-select_d3 <- function(reg, mut, scna, rule) {
+select_d3 <- function(reg, mut, scna, rule, emit = NULL) {
   reg <- copy(reg); mut <- copy(mut); scna <- copy(scna)
   reg[, observation_row := .I]; mut[, mutation_row := .I]; scna[, scna_row := .I]
   if (anyDuplicated(mut$mutation_id)) stop("duplicate mutation identifier")
   if (anyDuplicated(reg, by = c("mutation_id", "RegionID"))) stop("duplicate mutation-region observation")
   assert_unique_ids(reg$RegionID); assert_unique_ids(scna$sample)
   reg[, sample_key := norm_id(RegionID)]; scna[, sample_key := norm_id(sample)]
+  all_regions <- unique(reg[, .(tumour_id, RegionID)])
+  all_tumours <- unique(mut[, .(tumour_id, patient_id)])
+  if (anyDuplicated(all_tumours$tumour_id)) stop("tumour-to-patient identity is ambiguous")
   if (any(!integer_value(reg$var_count) | !integer_value(reg$depth) |
           reg$var_count < 0 | reg$var_count > reg$depth)) stop("invalid raw counts")
   if (any(!reg$mutation_id %in% mut$mutation_id)) stop("mutation coordinate join is absent")
@@ -36,19 +39,57 @@ select_d3 <- function(reg, mut, scna, rule) {
   setkey(seg, sample_key, chr, start, end)
   matches <- foverlaps(rp, seg, by.x = c("sample_key", "chr", "start", "end"),
                        type = "within", mult = "all", nomatch = NA, which = TRUE)
-  if (anyDuplicated(matches$xid)) stop("ambiguous SCNA join: multiple matching segments")
-  rp[, `:=`(nMajor = seg$nMajor[matches$yid], nMinor = seg$nMinor[matches$yid],
-            scna_row = seg$scna_row[matches$yid])]
+  ambiguous <- unique(rp$tumour_id[matches$xid[duplicated(matches$xid)]])
+  if (length(ambiguous) && is.null(emit)) stop("ambiguous SCNA join: multiple matching segments")
+  matches <- matches[!rp$tumour_id[xid] %in% ambiguous]
+  rp[matches$xid, `:=`(nMajor = seg$nMajor[matches$yid], nMinor = seg$nMinor[matches$yid],
+                        scna_row = seg$scna_row[matches$yid])]
+  rp <- rp[!tumour_id %in% ambiguous]
   rp[, valid_purity := !is.na(ACF) & is.finite(ACF) & ACF > 0 & ACF <= 1]
   rp[, valid_cn := integer_value(nMajor) & integer_value(nMinor) & nMajor >= nMinor & nMinor >= 0]
   rp[, eligible := valid_purity & valid_cn & nMajor > 0 & depth >= rule$minimum_depth]
   totals <- mut[, .(tumour_loci = .N), by = tumour_id]
   regions <- rp[, .(passing_loci = sum(eligible, na.rm = TRUE)), by = .(tumour_id, RegionID)]
   regions <- merge(regions, totals, by = "tumour_id")
-  regions <- regions[passing_loci / tumour_loci > rule$minimum_eligible_fraction]
+  eligible_regions <- regions[passing_loci / tumour_loci > rule$minimum_eligible_fraction]
+  if (!is.null(emit)) {
+    quality <- merge(all_regions, regions, by = c("tumour_id", "RegionID"), all.x = TRUE)
+    quality[, reason := ifelse(tumour_id %in% ambiguous, "ambiguous_scna_join",
+                       ifelse(is.na(passing_loci), "no_supported_autosomal_observations",
+                       ifelse(passing_loci / tumour_loci > rule$minimum_eligible_fraction, "eligible",
+                              "insufficient_supported_loci")))]
+  }
+  regions <- eligible_regions
   tumours <- regions[, .(eligible_regions = .N), by = tumour_id][eligible_regions >= rule$minimum_regions]
+  eligible_tumours <- sort(tumours$tumour_id, method = "radix")
+  if (!is.null(emit)) {
+    for (i in seq_along(eligible_tumours)) {
+      emit(select_tumour(eligible_tumours[i], rp, mut, regions, positions, purity, rule, nrow(tumours)), i)
+    }
+    all_tumours[, reason := ifelse(tumour_id %in% ambiguous, "ambiguous_scna_join",
+                           ifelse(tumour_id %in% eligible_tumours, "eligible", "fewer_than_minimum_regions"))]
+    screened <- reg[, .(passing_depth = mean(depth > 0) > 0.5), by = .(tumour_id, RegionID, sample_key)]
+    screened <- merge(screened, purity, by = "sample_key", all.x = TRUE)
+    screened_tumours <- screened[passing_depth & !is.na(ACF) & ACF > 0 & ACF <= 1,
+                                 .N, by = tumour_id][N >= rule$minimum_regions, tumour_id]
+    screened_patients <- all_tumours[tumour_id %in% screened_tumours, unique(patient_id)]
+    included_patients <- all_tumours[reason == "eligible", unique(patient_id)]
+    lost <- setdiff(screened_patients, included_patients)
+    ambiguous_patients <- all_tumours[tumour_id %in% intersect(ambiguous, screened_tumours), unique(patient_id)]
+    return(list(eligible_tumours = length(eligible_tumours),
+                eligible_patients = length(included_patients),
+                audit_screen_patients = length(screened_patients),
+                excluded_patients = list(ambiguous_scna_join = length(intersect(lost, ambiguous_patients)),
+                                         insufficient_supported_loci = length(setdiff(lost, ambiguous_patients))),
+                included_outside_screen = length(setdiff(included_patients, screened_patients)),
+                tumour_accounting = as.list(table(all_tumours$reason)),
+                region_accounting = as.list(table(quality$reason))))
+  }
   if (!nrow(tumours)) stop("no tumour satisfies the prespecified D3 rule")
-  tumour <- sort(tumours$tumour_id, method = "radix")[1]
+  select_tumour(eligible_tumours[1], rp, mut, regions, positions, purity, rule, nrow(tumours))
+}
+
+select_tumour <- function(tumour, rp, mut, regions, positions, purity, rule, candidate_count) {
   samples <- sort(regions[tumour_id == tumour, RegionID], method = "radix")
   mutations <- sort(mut[tumour_id == tumour, mutation_id], method = "radix")
   grid <- CJ(mutation_id = mutations, RegionID = samples, sorted = TRUE)
@@ -85,11 +126,17 @@ select_d3 <- function(reg, mut, scna, rule) {
   list(observations = result,
        selection = list(tumour_id = tumour, patient_id = unique(result$patient_id),
                         samples = samples, mutations = mutations,
-                        aggregates = list(candidate_tumours = nrow(tumours), eligible_regions = length(samples),
+                        aggregates = list(candidate_tumours = candidate_count, eligible_regions = length(samples),
                                           mutations = length(mutations), observations = nrow(result),
                                           measured_zero_alt = sum(result$alt_counts == 0 & result$depth > 0, na.rm = TRUE),
                                           missing_observations = sum(result$status == "missing"),
                                           excluded_observations = sum(nzchar(result$eligibility_reasons)))) )
+}
+
+write_selection <- function(result, directory) {
+  dir.create(directory, recursive = TRUE, showWarnings = FALSE)
+  fwrite(result$observations, file.path(directory, "selected.tsv"), sep = "\t", na = "", quote = TRUE)
+  write_json(result$selection, file.path(directory, "selection.json"), auto_unbox = TRUE, pretty = TRUE, digits = NA)
 }
 
 self_test <- function() {
@@ -113,6 +160,11 @@ self_test <- function() {
   }
   fails(select_d3(reg, mut, rbind(scna, transform(scna[1], sample = "s-1")), rule), "normalized identifier collision")
   fails(select_d3(reg, mut, rbind(scna, scna[1]), rule), "ambiguous SCNA join")
+  retained <- character()
+  cohort <- select_d3(reg, mut, scna, rule, emit = function(result, index) retained <<- c(retained, index))
+  stopifnot(cohort$eligible_tumours == 1L, cohort$eligible_patients == 1L, identical(retained, "1"))
+  failed <- select_d3(reg, mut, rbind(scna, scna[1]), rule, emit = function(...) stop("ambiguous tumour was emitted"))
+  stopifnot(failed$eligible_tumours == 0L, failed$tumour_accounting$ambiguous_scna_join == 1L)
   fractional <- copy(scna); fractional[1, nMajor := 1.5]
   fractional_result <- select_d3(reg, mut, fractional, modifyList(rule, list(minimum_regions = 3)))
   stopifnot(!"s-1" %in% fractional_result$selection$samples)
@@ -136,9 +188,15 @@ if (identical(args, "--self-test")) {
                    columns = c("mutation_id", "patient_id", "tumour_id", "chr", "start", "ref", "var"))
   scna <- read_fst(file.path(d, "20221109_TRACERx421_scna_table.fst"), as.data.table = TRUE,
                     columns = c("sample", "chr", "startpos", "endpos", "nMajor", "nMinor", "ACF"))
-  result <- select_d3(reg, mut, scna, rule)
-  fwrite(result$observations, "/out/selected.tsv", sep = "\t", na = "", quote = TRUE)
-  write_json(result$selection, "/out/selection.json", auto_unbox = TRUE, pretty = TRUE, digits = NA)
-  cat(sprintf("D3 selected: %d eligible regions, %d autosomal mutations; identifiers retained locally.\n",
-              length(result$selection$samples), length(result$selection$mutations)))
+  if ("--cohort" %in% args) {
+    result <- select_d3(reg, mut, scna, rule, emit = function(selection, index) {
+      write_selection(selection, file.path("/out", sprintf("case-%04d", index)))
+    })
+    write_json(result, "/out/cohort_summary.json", auto_unbox = TRUE, pretty = TRUE)
+  } else {
+    result <- select_d3(reg, mut, scna, rule)
+    write_selection(result, "/out")
+    cat(sprintf("D3 selected: %d eligible regions, %d autosomal mutations; identifiers retained locally.\n",
+                length(result$selection$samples), length(result$selection$mutations)))
+  }
 }

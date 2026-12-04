@@ -268,14 +268,19 @@ def verify_inputs(panel, tool, case, mode, root=ROOT):
     derived = root / c.policy_root("derived", "v2") / case / mode
     export = derived / EXPORTS[tool][0]
     shared = derived / "bundle-1"
+    integrated = tool == "conipher" and mode == c.RECOMMENDED_MODE
     # Read the policy before hashes so a copied historical artifact fails explicitly.
     try:
-        for path in (canonical / "metadata.json", shared / "artifact.json", export / "artifact.json"):
+        for path in (canonical / "metadata.json", *((shared / "artifact.json",) if not integrated else ()),
+                     export / "artifact.json"):
             c.require_policy("v2", read_json(path))
+        partition = declaration.get("partition_hashes")
+        if not isinstance(partition, dict) or bool(partition) == integrated:
+            raise ValueError("input policy mismatch: unexpected shared partition declaration")
         canonical_inputs = {name: digest for name, digest in declaration["canonical_hashes"].items()
                             if name != "evaluation/evaluation.json"}
         if (hashes(canonical, canonical_inputs) != canonical_inputs
-                or hashes(shared, declaration["partition_hashes"]) != declaration["partition_hashes"]
+                or hashes(shared, partition) != partition
                 or hashes(export, declaration["tool_inputs"][tool]) != declaration["tool_inputs"][tool]):
             raise ValueError("input policy mismatch: v2 artifact hash differs from the manifest")
     except OSError as exc:

@@ -56,4 +56,4 @@ Groups 1–5 are host- and freeze-independent. Group 6 task 6.1 is gated on `fre
 - [ ] 6.3 Update `README.md` with the grid, report and panel commands. Verify that every listed command runs as written.
   - Progress 2026-11-30: the README section is written. `d1_grid.py check` and `openspec validate ... --strict` pass as written. `evaluation_panels.py check` reports the missing `manifests/evaluation_panels.json` as the README documents. `pilot`, `generate`, `report` and `evaluation_panels.py create` need the native structure pilot (3.3), so this task stays open.
 - [ ] 6.4 Update `../stage_1_benchmarking_protocol.md` from measured evidence: §5.4 (clean definition, structure handling, prefix rule, unsupported cells), §11.4 (panel lock link and scope) and §19 (lineage exclusion). Verify that every new number cites the generation report or a manifest.
-- [ ] 6.5 Verify with `git check-ignore` that generated inputs, truth, calibration data and canonical v2 cases are ignored and absent from distributable paths.
+- [x] 6.5 Verify with `git check-ignore` that generated inputs, truth, calibration data and canonical v2 cases are ignored and absent from distributable paths.

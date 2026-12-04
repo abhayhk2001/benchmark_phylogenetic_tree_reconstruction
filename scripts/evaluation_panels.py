@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 from pathlib import Path
 import re
+import secrets
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -22,6 +24,8 @@ import d1_grid
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = Path("manifests/evaluation_panels.json")
+D3_MANIFEST = Path("manifests/d3_panel.json")
+D3_RESOLUTION = Path("data/d3/panel_resolution.json")
 SCHEMA_VERSION = 1
 GRID_MANIFEST = d1_grid.MANIFEST
 QUALIFICATION_MANIFESTS = d1_grid.SEED_SOURCES
@@ -265,6 +269,8 @@ def listed(manifest, panel=None):
             cases |= {c for ids in value["d2"].values() for c in ids}
         elif name == "robustness":
             cases |= {c for stratum in value.values() for ids in stratum["selected"].values() for c in ids}
+        elif name == "d3":
+            cases |= set(value["case_ids"])
         else:
             cases |= {c for ids in value.values() for c in ids}
     return cases
@@ -280,24 +286,89 @@ def verify(manifest, root=ROOT):
     return manifest
 
 
+def d3_key(salt, case_id):
+    return hmac.digest(bytes.fromhex(salt), case_id.encode(), "sha256").hex()
+
+
+def create_d3(root, case_ids):
+    from bootstrap_execution import write_text
+    import canonical as c
+    from run_in_env import require_local_inputs
+
+    root = Path(root).resolve()
+    destination = root / D3_MANIFEST
+    resolution = root / D3_RESOLUTION
+    require_local_inputs(root, [destination, resolution])
+    if destination.exists():
+        raise ValueError("D3 panel is already locked")
+    if not case_ids or len(set(case_ids)) != len(case_ids):
+        raise ValueError("D3 panel requires distinct case IDs")
+    for case_id in case_ids:
+        if not re.fullmatch(r"D3-[A-Za-z0-9_.-]+", case_id):
+            raise ValueError("invalid D3 case ID")
+        path = root / c.policy_root("canonical", "v2") / case_id / "metadata.json"
+        require_local_inputs(root / "data", [path])
+        metadata = json.loads(path.read_text())
+        if metadata.get("dataset") != "D3" or metadata.get("case_id") != case_id:
+            raise ValueError("D3 panel case identity differs from canonical metadata")
+        c.require_policy("v2", metadata)
+    salt = secrets.token_hex(32)
+    local = {"salt": salt, "cases_by_key": {d3_key(salt, case_id): case_id for case_id in sorted(case_ids)}}
+    resolution.parent.mkdir(parents=True, exist_ok=True)
+    write_text(resolution, json.dumps(local, indent=2, sort_keys=True) + "\n")
+    manifest = {"schema_version": 1, "included_count": len(case_ids), "resolution_sha256": sha256(resolution)}
+    manifest["panel_sha256"] = panel_hash(manifest)
+    write_text(destination, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    return manifest
+
+
+def load_lock(root, panel=None):
+    root = Path(root).resolve()
+    if panel != "d3":
+        path = root / MANIFEST
+        if not path.is_file():
+            raise ValueError("no panel lock: run evaluation_panels.py create first")
+        return verify(json.loads(path.read_text()), root)
+    from run_in_env import require_local_inputs
+
+    path, resolution = root / D3_MANIFEST, root / D3_RESOLUTION
+    require_local_inputs(root, [path, resolution])
+    if not path.is_file() or not resolution.is_file():
+        raise ValueError("no locked D3 panel or local resolution file")
+    manifest = json.loads(path.read_text())
+    if (manifest.keys() != {"schema_version", "included_count", "resolution_sha256", "panel_sha256"}
+            or manifest["schema_version"] != 1 or manifest["panel_sha256"] != panel_hash(manifest)
+            or sha256(resolution) != manifest["resolution_sha256"]):
+        raise ValueError("D3 panel or resolution hash mismatch")
+    local = json.loads(resolution.read_text())
+    cases = local["cases_by_key"]
+    if (not cases or len(cases) != manifest["included_count"]
+            or any(not re.fullmatch(r"D3-[A-Za-z0-9_.-]+", case) or key != d3_key(local["salt"], case)
+                   for key, case in cases.items())):
+        raise ValueError("invalid D3 case key resolution")
+    return {**manifest, "panels": {"d3": {"case_ids": sorted(cases.values())}}}
+
+
 def require(case_id, *, panel=None, root=ROOT):
     """Refuse a case absent from the locked panel, or a lock whose hashes do not match.
 
     Runners call this before creating any execution record for a main-benchmark phase.
     """
-    if str(case_id).startswith("D3-"):
+    if str(case_id).startswith("D3-") and panel != "d3":
         raise ValueError(f"{case_id}: {D3_REFUSAL}")
-    path = Path(root) / MANIFEST
-    if not path.is_file():
-        raise ValueError("no panel lock: run evaluation_panels.py create first")
-    manifest = verify(json.loads(path.read_text()), root)
-    if case_id not in listed(manifest, panel):
+    manifest = load_lock(root, panel)
+    candidates = listed(manifest, panel)
+    if isinstance(case_id, str) and "-biopsy-k" in case_id:
+        from biopsy_subsets import locked_parent
+        if locked_parent(root, case_id) in candidates:
+            return manifest
+    if case_id not in candidates:
         raise ValueError(f"{case_id} is not in the locked {panel or 'evaluation'} panel")
     return manifest
 
 
 MAIN_PHASE = "main"
-PANEL_NAMES = ("primary_grid", "uncertainty", "robustness", "d2")
+PANEL_NAMES = ("primary_grid", "uncertainty", "robustness", "d2", "d3")
 
 
 def runner_guard(phase, case_id, lock_panel=None, root=None):
@@ -322,17 +393,26 @@ def runner_main(tool, args, parser, root=None):
             runner_guard(args.phase, case, args.panel, root)
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(2, f"panel lock refused: {exc}\n")
-    print(f"panel lock OK for {len(args.case)} case(s); main-benchmark {tool} settings are not frozen, "
-          "so no run starts")
-    return 2
+    import benchmark
+
+    root = ROOT if root is None else Path(root)
+    try:
+        jobs = benchmark.build_plan(root, args.panel, args.case, mode=args.mode, tools=(tool,))
+        result = benchmark.run(root, benchmark.write_plan(root, jobs))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"main benchmark refused: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, sort_keys=True))
+    return int(result["failed"] > 0)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("create", "check"))
+    parser.add_argument("action", choices=("create", "create-d3", "check"))
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--case")
     parser.add_argument("--panel")
+    parser.add_argument("--case-list", type=Path, help="ignored local JSON file listing selected D3 case IDs")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -341,10 +421,16 @@ def main(argv=None):
                 raise ValueError("panel manifest already locked")
             manifest = build(root)
             (root / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        elif args.action == "create-d3":
+            from run_in_env import require_local_inputs
+            if args.case_list is None:
+                raise ValueError("create-d3 requires --case-list under data/")
+            require_local_inputs(root / "data", [args.case_list])
+            create_d3(root, json.loads(args.case_list.read_text()))
         elif args.case:
             require(args.case, panel=args.panel, root=root)
         else:
-            verify(json.loads((root / MANIFEST).read_text()), root)
+            load_lock(root, args.panel)
     except (OSError, ValueError, KeyError) as exc:
         print(f"evaluation-panels {args.action} failed: {exc}", file=sys.stderr)
         return 1

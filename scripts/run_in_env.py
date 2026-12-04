@@ -56,6 +56,14 @@ def checksum_tree(paths: list[Path]) -> dict[str, str]:
     return out
 
 
+def require_local_inputs(root, inputs):
+    """Refuse mount paths and nested links that escape an isolated execution root."""
+    root = root.resolve()
+    for path in inputs:
+        if not path.resolve().is_relative_to(root) or any(p.is_symlink() for p in path.rglob("*")):
+            raise ValueError(f"execution input escapes replicate root or contains a symlink: {path}")
+
+
 def parse_gnu_time(text: str) -> dict:
     def grab(label):
         m = re.search(rf"^\s*{re.escape(label)}:\s*(.+)$", text, re.M)
@@ -90,6 +98,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", required=True, help="image short name (bench/<name>:latest) or full ref")
     ap.add_argument("--run-id", required=True)
+    ap.add_argument("--runs-dir", type=Path, default=ROOT / "runs")
     ap.add_argument("--input", action="append", default=[], type=Path, help="host path, mounted read-only")
     ap.add_argument("--seed", type=int, help="recorded; also exported as BENCH_SEED")
     ap.add_argument("--cpus", default="1")
@@ -108,7 +117,7 @@ def main(argv=None) -> int:
         ap.error("--timeout must be finite and greater than zero")
 
     image = args.image if ("/" in args.image or ":" in args.image) else f"{IMAGE_PREFIX}/{args.image}:latest"
-    run_dir = ROOT / "runs" / args.run_id
+    run_dir = args.runs_dir.resolve() / args.run_id
     if run_dir.exists():
         if not args.force:
             sys.exit(f"{run_dir} exists; pass --force to replace it")

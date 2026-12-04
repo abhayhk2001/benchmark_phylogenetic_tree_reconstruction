@@ -10,9 +10,9 @@ Also active: [shared input policy and evaluation core](openspec/changes/freeze-s
 Also active: [fresh D1 grid and evaluation panel locks](openspec/changes/generate-fresh-d1-grid-and-lock-evaluation-panels/).
 Also active: [count-bootstrap resampler](openspec/changes/add-count-bootstrap-resampler/) and
 [resampling support and consensus selection](openspec/changes/add-resampling-support-and-consensus-selection/)
-(library code done; smoke and production runs pending).
+(library code and emulated smoke complete; production runs pending).
 
-Planned (proposals only, no code yet), in recommended order:
+Additional OpenSpec changes:
 
 1. [Wire bootstrap and consensus execution](openspec/changes/wire-bootstrap-and-consensus-execution/) (§11–12)
 2. [Cross-method agreement and statistics](openspec/changes/add-cross-method-agreement-and-statistics/) (§12.4, §18)
@@ -264,17 +264,93 @@ output, no accuracy metric name and no `runs/` path.
 The [resampling notes](docs/count_resampling.md) fix the Jeffreys-smoothed binomial
 baseline and the beta-binomial sensitivity with per-case ML ρ. The
 [consensus rule](docs/consensus_selection.md) selects an existing tree per method.
-Both are libraries (`scripts/count_bootstrap.py`, `scripts/consensus.py`); the only
-command available now is the ρ diagnostic:
 
 ```sh
 python3 -I scripts/count_bootstrap.py rho-report   # writes reports/count_resampling_rho.md
+python3 -I scripts/count_bootstrap.py smoke --case D1-CONIPHER_No-Noise-LTXSIM001 \
+  --mode synthetic-oracle --replicates 3
 openspec validate add-count-bootstrap-resampler --strict
 openspec validate add-resampling-support-and-consensus-selection --strict
+openspec validate wire-bootstrap-and-consensus-execution --strict
 ```
 
-Running replicates through the five tools and selecting consensus trees needs the
-runner bindings and CLIs planned in `wire-bootstrap-and-consensus-execution`.
+Set `ledger` to the `outcomes.jsonl` path printed by the smoke command, then select the consensus trees.
+
+```sh
+python3 -I scripts/consensus.py select --ledger "$ledger"
+```
+
+The archived CONIPHER no-noise smoke run validated all 30 outcomes and produced
+10 selection records, one per method and resampler. Both commands write under
+`runs/count-bootstrap/`. A rerun checks the input hashes before reusing retained
+outcomes. Production count resampling requires the locked uncertainty panel and a
+frozen main settings manifest.
+
+## Main benchmark
+
+```sh
+python3 -I scripts/main_settings.py check
+python3 -I scripts/benchmark.py plan --panel primary_grid --phase main
+python3 -I scripts/benchmark.py run --plan "$plan" --workers 2
+python3 -I scripts/benchmark.py status --plan "$plan"
+```
+
+The plan command prints the path to assign to `plan`. The runner keeps native
+outputs and their hashes and resumes from verified records. The tracked settings
+template is unfrozen pending all five native pilot reports. The panel lock also
+awaits the native D1 structure pilot. An emulated fixture verified the PhyClone,
+Pairtree and Orchard convergence artifacts.
+
+## Additional diagnostics
+
+```sh
+python3 -I scripts/agreement.py smoke --case D1-CONIPHER_No-Noise-LTXSIM001 --mode synthetic-oracle
+python3 -I scripts/agreement.py smoke-panel --workers 4
+python3 -I scripts/execution_summary.py
+python3 -I scripts/recommended_workflow.py --case D1-CONIPHER_No-Noise-LTXSIM001
+```
+
+The agreement example uses one original-input table from each method. The
+execution summary includes emulated outcomes in failure accounting and sizes
+jobs from native x86-64 Linux records.
+
+The recommended-workflow smoke records the clusterer used by each method. Effort
+and budget plans require the robustness plan, uncertainty panel, and native
+settings locks. [Secondary metrics and robustness commands](docs/evaluation_metrics.md#secondary-metrics-and-robustness)
+
+## D3 cohort and biopsy subsets
+
+```sh
+python3 -I scripts/load_d3.py --cohort
+python3 -I scripts/load_d3.py --cohort-report
+python3 -I scripts/reference_pairs.py --canonical-root data/canonical --case D3-selected --published
+```
+
+The cohort loader reproduced the eligibility audit. Its report contains aggregate
+eligibility counts. D3 canonical cases, pair references, and the case-key
+resolution file stay under ignored local paths.
+[D3 cohort loading report](reports/d3_cohort_loading.md)
+
+`biopsy_subsets.py` draws reproducible subsets from a declared case and size.
+`common-cluster` uses the full-data partition. `available-data` reclusters using
+the retained biopsies. The single-biopsy D2 smoke validated all five tools on
+emulation. [Biopsy smoke commands and panel decisions](docs/biopsy_subsampling.md)
+
+## Figure and table fixtures
+
+```sh
+python3 -I scripts/figures.py 3 --summary tests/fixtures/figures/summaries.json --output runs/report-fixtures/figure-3.svg
+python3 -I scripts/tables.py 1 --output runs/report-fixtures/algorithms.tsv
+python3 -I scripts/tables.py 4 --summary tests/fixtures/figures/execution.json --output runs/report-fixtures/execution.tsv
+python3 -I scripts/release_index.py check
+```
+
+The release index records hashes for the manifests and software locks available
+in the workspace. It lists the panel and analysis locks still pending.
+
+The two-case reproduction example runs the five adapters, count replicates,
+scoring, a workflow figure, and a method table on CC BY 4.0 inputs.
+[Run the two-case example](examples/reproduce_small/README.md)
 
 ## Restrictions
 

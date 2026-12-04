@@ -1,0 +1,15 @@
+{
+  "execution_records": 3,
+  "groups": [
+    {
+      "tool": "pairtree",
+      "dataset": "D1",
+      "stratum": "anchor",
+      "phase": "main",
+      "failure_classes": {"validated": 2, "timeout": 1},
+      "emulated": 1,
+      "execution_resources": {"observed": 3, "wall_seconds": 30, "cpu_hours": 0.02, "peak_rss_kib": 550000},
+      "native_sizing": {"observed": 2, "wall_seconds": 20, "cpu_hours": 0.01, "peak_rss_kib": 500000}
+    }
+  ]
+}

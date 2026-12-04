@@ -28,7 +28,7 @@ import evaluation_panels
 import phyclone_native as native
 import phyclone_preprocess as prep
 import phyclone_panel
-from run_in_env import checksum_tree
+from run_in_env import checksum_tree, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -71,8 +71,11 @@ def classify(record):
 
 
 def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stage="inference"):
-    record_path = ROOT / "runs" / run_id / "execution.json"
-    limit = (panel["budget"][f"{phase}_{stage}_seconds"] if phase in ("amendment", "input-policy-v2")
+    execution_root = panel.get("replicate_root", ROOT)
+    if execution_root != ROOT:
+        require_local_inputs(execution_root, inputs)
+    record_path = execution_root / "runs" / run_id / "execution.json"
+    limit = (panel["budget"][f"{phase}_{stage}_seconds"] if phase in ("amendment", "input-policy-v2", "bootstrap-smoke", "biopsy-smoke", "main")
              else panel["budget"][f"{phase}_safety_limit_seconds"])
     if phase == "validation":
         limit = 900 if stage == "inference" else 300
@@ -83,14 +86,15 @@ def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stag
             limit = recorded_limit
     if not record_path.exists():
         spent = 0.0
-        for path in (ROOT / "runs").glob("*/execution.json"):
+        for path in (execution_root / "runs").glob("*/execution.json"):
             record = json.loads(path.read_text())
             record_phase = record.get("settings", {}).get("phase")
             if record_phase is None and record["run_id"].startswith("cluster-"):
                 record_phase = "validation"
             if (record_phase == phase and record.get("settings", {}).get("input_policy", "v1")
                     == settings.get("input_policy", "v1")
-                    and (phase not in ("amendment", "input-policy-v2") or record["run_id"].startswith("phyclone-"))):
+                    and (phase not in ("amendment", "input-policy-v2", "bootstrap-smoke", "biopsy-smoke", "main")
+                         or record["run_id"].startswith("phyclone-"))):
                 spent += float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
         if spent + cpus * limit > panel["budget"][f"{phase}_cpu_hours"] * 3600:
             raise CaseFailure("stability_concern", "declared CPU-hour budget cannot fund next job; not executed")
@@ -103,6 +107,8 @@ def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stag
             args += ["--input", str(path)]
         for key, value in settings.items():
             args += ["--setting", f"{key}={value}"]
+        if execution_root != ROOT:
+            args += ["--runs-dir", str(execution_root / "runs")]
         subprocess.run([*args, "--", *command], check=False)
     if not record_path.exists():
         raise CaseFailure("unsupported_input", "wrapper could not start; no execution record")
@@ -119,7 +125,7 @@ def execute(panel, phase, run_id, inputs, command, settings, seed, cpus, *, stag
             or record["inputs"]["checksums_after"] != record["inputs"]["checksums_before"]):
         raise CaseFailure("invalid_output", "execution inputs changed; refusing reuse")
     if record["exit_status"] or not record["inputs"]["unchanged"]:
-        raise CaseFailure(classify(record), f"failed execution: {record_path.relative_to(ROOT)}")
+        raise CaseFailure(classify(record), f"failed execution: {record_path.relative_to(execution_root)}")
     if phase == "pilot" and (record["emulated"] or record["container_arch"] != "amd64"
                              or record["host"]["os"] != "Linux" or record["host"]["arch"] != "amd64"):
         raise CaseFailure("stability_concern", "pilot execution did not meet native x86-64 Linux gate")
@@ -133,15 +139,20 @@ def settings_for(panel, variant, mode, naive):
     configuration = panel["phyclone_settings"]["outlier_configuration"]
     if configuration.get("status") != "frozen-after-input-cross-check":
         raise CaseFailure("unsupported_input", "outlier configuration has not passed task 3.1")
-    assign = mode in ("estimated-pyclone-vi", "archived-hgsoc-study") and not naive
+    assign = mode in ("estimated-pyclone-vi", "archived-hgsoc-study", "available-data", c.RECOMMENDED_MODE) and not naive
     settings.update(outlier_prob=0 if naive else configuration["outlier_prob"],
                     assign_loss_prob=assign, preprocessing_mode=mode,
                     configuration_label="naive" if naive else "primary-loss" if assign else "global-loss")
     return settings
 
 
-def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_panel=None):
+def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_panel=None, *, replicate_root=None):
     evaluation_panels.runner_guard(phase, entry.get("panel_id"), lock_panel)  # before any execution record
+    if phase == "main":
+        import main_settings
+        panel, job = main_settings.admit("phyclone", panel, {"bundle": variant["seed_bundle"], "case_id": entry["panel_id"]}, ROOT,
+                                         replicated=replicate_root is not None)
+        variant = job["settings"]
     case_id, bundle = entry["panel_id"], variant["seed_bundle"]
     seed = next(s["phyclone"] for s in panel["seed_bundles"] if s["bundle"] == bundle)
     tag = f"{phase}-b{bundle}-c{variant['num_chains']}-n{variant['num_iters']}"
@@ -149,19 +160,27 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
         tag += "-naive"
     run_id = f"phyclone-{case_id}-{mode}-{tag}"
     policy = panel.get("input_policy", "v1")
-    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    input_root = panel.get("replicate_root", ROOT) if replicate_root is None else Path(replicate_root)
+    case_dir = input_root / c.policy_root("canonical", policy) / case_id
     prepared = None
     if policy == "v2":
         import input_policy_panel
-        prepared = input_policy_panel.verify_inputs(panel, "phyclone", case_id, mode, ROOT)
+        prepared = input_policy_panel.verify_inputs(panel, "phyclone", case_id, mode, input_root)
         if phase == "pilot":
             run_id += "-input-policy-v2"
-    result_dir = ROOT / "runs" / run_id
+    if phase == "main":
+        run_id = main_settings.run_id("phyclone", case_id, mode, bundle, panel["settings_sha256"])
+    if replicate_root is not None:
+        from replicate_runners import identity
+        run_id, replicate_seed = identity(run_id, case_dir, mode)
+        panel = {**panel, "replicate_root": input_root}
+        seed = replicate_seed
+    result_dir = input_root / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "variant": variant,
               "run_id": run_id, "seed": seed, "naive": naive, "failure_class": None}
     metadata, assignments = None, {}
-    artifact_dir = prepared or ROOT / "data/derived" / case_id / mode / f"bundle-{bundle}"
+    artifact_dir = prepared or input_root / "data/derived" / case_id / mode / f"bundle-{bundle}"
     try:
         try:
             metadata, observations = c.read_case(case_dir)
@@ -169,7 +188,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
             raise CaseFailure("unsupported_input", "canonical case is missing or invalid; universe unavailable") from exc
         dropped = c.exclusions(observations)
         if not artifact_dir.exists():
-            prep.prepare(case_dir, mode, panel, bundle=bundle, root=ROOT)
+            prep.prepare(case_dir, mode, panel, bundle=bundle, root=input_root)
         artifact = verify_artifact(artifact_dir, case_dir, mode)
         dropped = c.partition_exclusions(observations, json.loads((artifact_dir / "exclusions.json").read_text()), mode)
         assignments = prep.cluster_assignments(prep.table(artifact_dir / "clusters.tsv"),
@@ -179,6 +198,8 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
                         preprocessing_artifact_sha256=c.sha256(artifact_dir / "artifact.json"),
                         data_sha256=c.sha256(artifact_dir / "data.tsv"), seed_bundle=bundle, phase=phase,
                         **c.policy_fields(policy))
+        if phase == "main":
+            settings["settings_sha256"] = panel["settings_sha256"]
         inp = f"/inputs/{artifact_dir.name}"
         command = ["phyclone", "run", "-i", f"{inp}/data.tsv", "-c", f"{inp}/clusters.tsv", "-o", "/out/trace.h5", "--seed", str(seed)]
         for key in ("burnin", "num_iters", "num_chains", "thin", "density", "precision", "grid_size", "num_particles",
@@ -197,7 +218,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
             '--chains "$4" --num-iters "$5" --thin "$6" --seed "$7"', "summarize",
             "/inputs/out/trace.h5", f"{inp}/data.tsv", f"{inp}/clusters.tsv", str(variant["num_chains"]),
             str(variant["num_iters"]), str(settings["thin"]), str(seed)]
-        summary_output = execute(panel, phase, run_id + "-summaries", [output, artifact_dir, ROOT / "scripts/phyclone_trace.py"],
+        summary_output = execute(panel, phase, run_id + "-summaries", [output, artifact_dir, input_root / "scripts/phyclone_trace.py"],
                                  summary_command, settings, None, 1, stage="extraction")
         result["native_summary"] = native.summarize(summary_output, metadata["universe"]["mutations"], assignments,
             dropped, run_id, mode, result_dir / "pairs", input_policy=policy, artifacts=(metadata, artifact))
@@ -218,8 +239,10 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
                 c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded=dropped, run_id=run_id,
                             mode=mode, identity="run_failed", denominator=1), input_policy=policy, artifacts=(metadata,))
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "summaries")
-                                    if (ROOT / "runs" / f"{run_id}-{stage}" / "execution.json").exists()]
+                                    if (input_root / "runs" / f"{run_id}-{stage}" / "execution.json").exists()]
     result.update(c.policy_fields(policy))
+    if phase == "main":
+        main_settings.capture(result, input_root, panel["settings_sha256"])
     (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result

@@ -41,3 +41,50 @@ python3 -I scripts/evaluate.py smoke \
 ```
 
 Each successful smoke run writes one local JSON record under `runs/evaluation-smoke/`, with the method's representative table and available native-support table scored separately. Completion counts can be reported. Numeric qualification results stay in the ignored smoke directory. [Smoke fixture.](../tests/test_evaluate.py) [Report guard.](../tests/test_qualification_metric_guard.py)
+
+## Cross-method agreement and reporting
+
+Each method casts one vote for its winning biological state when unresolved mass is below 0.50. Ties use canonical state order. The agreement table reports the number of voting methods and counts by state. Two or three unanimous votes enter `insufficient_votes`. Agreement fractions carry the `method_agreement` identity and can be used for accuracy–coverage scoring.
+
+```shell
+python3 -I scripts/agreement.py smoke --case D1-CONIPHER_No-Noise-LTXSIM001 --mode synthetic-oracle
+```
+
+The report command accepts JSON Lines records with `method` and `score` fields, where `score` is a result of `score_pairs`. It reads case metadata to label each dataset, family, and stratum. The D1 primary aggregate gives the two generator families equal weight and bootstraps tumours within families. Model-violation strata appear in separate tables. Main-phase reports require `manifests/analysis_plan.json` with the recorded decisions and lock hash.
+
+```shell
+python3 -I scripts/evaluate.py report --phase qualification --scores "$scores" --output runs/qualification-report.json
+```
+
+## Secondary metrics and robustness
+
+The secondary metrics refit each representative against the same eligible original read counts under one sum-rule binomial model. D1 diagnostics compare cellular prevalence, clustering, and outlier calls with evaluation-only truth. Frequency-compatibility output measures sum-rule violation mass as a diagnostic. Seed stability summarises the representative trees from original-input seed bundles.
+
+```shell
+python3 -I scripts/execution_summary.py
+```
+
+The execution summary counts all recorded outcomes and groups observed runtime, CPU-hours, and peak RSS by tool, dataset, stratum, and phase. Native sizing includes only native x86-64 Linux records.
+
+`recommended-workflow` uses integrated PyClone 0.13.1 for CONIPHER, PyClone-VI
+for PhyClone, and `clustervars` for Pairtree and Orchard. fastBE receives the
+shared PyClone-VI partition. Each method exports pairs in the same canonical
+mutation universe. [Pinned upstream tools](../envs/pins.json)
+
+```sh
+python3 -I scripts/recommended_workflow.py --case D1-CONIPHER_No-Noise-LTXSIM001
+python3 -I scripts/benchmark.py plan --panel uncertainty --mode estimated-pyclone-vi --experiment effort
+python3 -I scripts/benchmark.py plan --panel uncertainty --mode estimated-pyclone-vi --experiment budget
+```
+
+Both plans read the recorded levels and subset from `manifests/robustness_plan.json`.
+Effort scales PhyClone burn-in and iterations, Pairtree trees per chain, Orchard
+beam width, and CONIPHER's alternative search limit. Budget levels cap inference
+wall time at the allotted CPU seconds divided by the allocated cores, within the
+native safety cap. Extraction has its own measured resource record. fastBE
+contributes one baseline per comparison.
+
+The emulated CONIPHER no-noise smoke validated PhyClone, Pairtree, Orchard, and
+fastBE. CONIPHER reached the 900-second cap during integrated PyClone
+clustering. The outcome ledger records all five attempts under
+`runs/recommended-workflow/`.

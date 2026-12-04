@@ -20,7 +20,7 @@ import canonical as c
 import evaluation_panels
 import fastbe_adapter as adapter
 import fastbe_panel
-from run_in_env import THREAD_ENV, checksum_tree
+from run_in_env import THREAD_ENV, checksum_tree, require_local_inputs
 from run_orchard import CaseFailure, classify, native_host
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,10 +44,13 @@ def execute(panel, phase, run_id, inputs, command, settings, cpus=1):
         raise CaseFailure("unsupported_input", "fastBE command requires explicit declared -t, -f, -o and -b")
     budget = panel["budget"]
     limit = budget[f"{phase}_inference_seconds"]
-    path = ROOT / "runs" / run_id / "execution.json"
+    execution_root = panel.get("replicate_root", ROOT)
+    if execution_root != ROOT:
+        require_local_inputs(execution_root, inputs)
+    path = execution_root / "runs" / run_id / "execution.json"
     if not path.exists():
         spent = sum(float(record["limits"]["cpus"]) * float(record.get("elapsed_seconds") or 0)
-            for prior in (ROOT / "runs").glob("fastbe-*/execution.json")
+            for prior in (execution_root / "runs").glob("fastbe-*/execution.json")
             if (record := json.loads(prior.read_text())).get("settings", {}).get("phase") == phase
             and record.get("settings", {}).get("input_policy", "v1") == settings.get("input_policy", "v1"))
         if spent + cpus * limit > budget[f"{phase}_cpu_hours"] * 3600:
@@ -58,6 +61,8 @@ def execute(panel, phase, run_id, inputs, command, settings, cpus=1):
             args += ["--input", str(item)]
         for key, value in settings.items():
             args += ["--setting", f"{key}={value}"]
+        if execution_root != ROOT:
+            args += ["--runs-dir", str(execution_root / "runs")]
         subprocess.run([*args, "--", *command], check=False)
     if not path.exists():
         raise CaseFailure("unsupported_input", "wrapper could not start; no execution record")
@@ -105,8 +110,11 @@ def extract(prepared, output, limit):
             signal.setitimer(signal.ITIMER_REAL, *previous_timer)
 
 
-def run_case(panel, job, phase="validation", lock_panel=None):
+def run_case(panel, job, phase="validation", lock_panel=None, *, replicate_root=None):
     evaluation_panels.runner_guard(phase, job.get("case_id"), lock_panel)  # before any execution record
+    if phase == "main":
+        import main_settings
+        panel, job = main_settings.admit("fastbe", panel, job, ROOT, replicated=replicate_root is not None)
     case_id, mode = job["case_id"], job["mode"]
     if phase == "amendment":
         import amendments_panel
@@ -115,20 +123,27 @@ def run_case(panel, job, phase="validation", lock_panel=None):
             raise CaseFailure("unsupported_input", "amendment manifest identity changed")
         amendments_panel.validate_request(manifest, "fastbe", case_id, mode,
             job["bundle"], settings=job["settings"])
-    else:
+    elif phase != "main":
         fastbe_panel.validate_request(panel, case_id, mode, job["bundle"], settings=job["settings"], repeat=job.get("repeat", 1))
     if c.sha256(ROOT / panel["source_panel"]["path"]) != panel["source_panel"]["sha256"]:
         raise CaseFailure("unsupported_input", "source-panel hash changed; no fastBE run may start")
     run_id = f"fastbe-{case_id}-{mode}-{phase}-b1-t{job['settings']['threads']}-r{job.get('repeat', 1)}"
     policy = panel.get("input_policy", "v1")
-    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    input_root = panel.get("replicate_root", ROOT) if replicate_root is None else Path(replicate_root)
+    case_dir = input_root / c.policy_root("canonical", policy) / case_id
     prepared = None
     if policy == "v2":
         import input_policy_panel
-        prepared = input_policy_panel.verify_inputs(panel, "fastbe", case_id, mode, ROOT)
+        prepared = input_policy_panel.verify_inputs(panel, "fastbe", case_id, mode, input_root)
         if phase == "pilot":
             run_id += "-input-policy-v2"
-    result_dir = ROOT / "runs" / run_id
+    if phase == "main":
+        run_id = main_settings.run_id("fastbe", case_id, mode, job["bundle"], panel["settings_sha256"])
+    if replicate_root is not None:
+        from replicate_runners import identity
+        run_id, _ = identity(run_id, case_dir, mode)
+        panel = {**panel, "replicate_root": input_root}
+    result_dir = input_root / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"tool": "fastbe", "case_id": case_id, "preprocessing_mode": mode, "phase": phase,
         "job": job, "run_id": run_id, "seed": None, "failure_class": None,
@@ -137,7 +152,7 @@ def run_case(panel, job, phase="validation", lock_panel=None):
     try:
         metadata, observations = c.read_case(case_dir)
         exclusions = c.exclusions(observations)
-        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=ROOT)
+        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=input_root)
         artifact = json.loads((prepared / "artifact.json").read_text())
         clusters, exclusions = artifact["input_clusters"], artifact["exclusions"]
         result.update(input_artifact_sha256=c.sha256(prepared / "artifact.json"),
@@ -145,6 +160,8 @@ def run_case(panel, job, phase="validation", lock_panel=None):
         settings = {**job["settings"], "phase": phase, "preprocessing_mode": mode, "seed_bundle": 1,
             "repeat": job.get("repeat", 1), "input_artifact_sha256": result["input_artifact_sha256"], **c.policy_fields(policy)}
         command = native_command(f"/inputs/{prepared.name}/matrix.txt", "/out/result", job["settings"])
+        if phase == "main":
+            settings["settings_sha256"] = panel["settings_sha256"]
         result["stage_outcomes"]["inference"] = "started"
         output = execute(panel, phase, run_id + "-inference", [prepared], command, settings, job["settings"]["threads"])
         result["stage_outcomes"]["inference"] = "validated"
@@ -182,8 +199,10 @@ def run_case(panel, job, phase="validation", lock_panel=None):
                 metadata["universe"]["mutations"], [], clusters=clusters, excluded=exclusions,
                 run_id=run_id, mode=mode, identity="run_failed", denominator=1), deterministic=True,
                 input_policy=policy, artifacts=(metadata,))
-    result["execution_records"] = [f"runs/{run_id}-inference/execution.json"] if (ROOT / "runs" / f"{run_id}-inference/execution.json").exists() else []
+    result["execution_records"] = [f"runs/{run_id}-inference/execution.json"] if (input_root / "runs" / f"{run_id}-inference/execution.json").exists() else []
     result.update(c.policy_fields(policy))
+    if phase == "main":
+        main_settings.capture(result, input_root, panel["settings_sha256"])
     (result_dir / "result.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     print(f"{case_id} {mode} {phase}: {result['failure_class'] or 'validated'}", flush=True)
     return result

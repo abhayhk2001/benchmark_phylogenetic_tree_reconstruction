@@ -339,6 +339,7 @@ def fresh_entry(record, root=ROOT, manifest=None):
     cell = next(c for c in manifest["cells"] if c["id"] == record["cell"])
     return {"panel_id": d1_grid.case_id(tumour), "collection": "D1", "unit": FRESH_UNITS[family], "case": tumour,
             "source": FRESH_SOURCE, "source_root": base.as_posix(), "role": "main-benchmark",
+            "preprocessing_modes": list(canonical.MODES[:2]),
             "namespace": record["namespace"], "family": family, "cell": record["cell"], "slot": record["slot"],
             "factors": {key: cell[key] for key in ("clones", "samples", "depth", "structure")},
             "grid_manifest_sha256": manifest["declaration_sha256"], "generation_seed": record["seed"],

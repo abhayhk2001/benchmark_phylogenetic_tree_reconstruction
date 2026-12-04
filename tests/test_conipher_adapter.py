@@ -29,6 +29,27 @@ def native_fixture():
 
 
 class ConipherAdapterTests(unittest.TestCase):
+    def test_integrated_partition_is_joined_to_native_ids(self):
+        metadata, observations = fixture()
+        payload, artifact = a.input_payload(metadata, observations, None, case_code="BMK0001")
+        self.assertEqual(artifact["input_clusters"], {})
+        rows = list(csv.DictReader(io.StringIO(payload["input.tsv"]), delimiter="\t"))
+        self.assertTrue(all(row["CLUSTER"] == "" for row in rows))
+        mappings = list(csv.DictReader(io.StringIO(payload["id_mapping.tsv"]), delimiter="\t"))
+        with tempfile.TemporaryDirectory() as temp:
+            partition = Path(temp) / "BMK0001.SCoutput.CLEAN.tsv"
+            fields = ("CASE_ID", "CHR", "POS", "REF", "ALT", "CLUSTER")
+            selected = {field: rows[0][field] for field in fields}
+            selected["CLUSTER"] = "5"
+            partition.write_text(a.tsv(fields, [selected]))
+            retained, clusters, exclusions = a.integrated_assignments(partition, mappings, {})
+            self.assertEqual(clusters, {"a": "5"})
+            self.assertEqual(exclusions["b"]["reasons"], ["removed_by_integrated_clustering"])
+            self.assertEqual([row["canonical_id"] for row in retained if row["kind"] == "mutation"], ["a"])
+            partition.write_text(a.tsv(fields, [selected, {**selected, "CLUSTER": "6"}]))
+            with self.assertRaisesRegex(a.AdapterError, "inconsistent assignments"):
+                a.integrated_assignments(partition, mappings, {})
+
     def test_identifiers_null_alleles_and_selected_samples(self):
         meta, obs = fixture()
         meta["universe"]["samples"] = ["sample: with spaces"]

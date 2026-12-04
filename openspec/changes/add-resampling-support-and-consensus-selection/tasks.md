@@ -25,5 +25,5 @@ Groups 1–4 can run on this host using fixtures. Task 5.1 needs the emulated sm
 
 ## 5. Smoke and Production
 
-- [ ] 5.1 Run aggregation and selection on the resampler's emulated smoke outputs. Verify that all five methods produce a selection record and that no accuracy is published.
+- [x] 5.1 Run aggregation and selection on the resampler's emulated smoke outputs. Verify that all five methods produce a selection record and that no accuracy is published.
 - [ ] 5.2 Production selection on the locked uncertainty panel. Verify complete per-method, per-case accounting.

@@ -26,7 +26,7 @@ A method votes for the winning state of its pair row, using the same rule as `ev
 - `all_five`: five votes, all the same state.
 - `four_of_five`: at least four identical votes.
 - `discordant`: at least two votes for different states, and neither of the above applies.
-- `insufficient_votes`: fewer than two votes.
+- `insufficient_votes`: fewer than two votes, or two or three votes that all agree. The latter does not meet either agreement threshold and has no dissent.
 
 The two input families are kept separate: native representatives and per-method consensus selections each get their own agreement table.
 

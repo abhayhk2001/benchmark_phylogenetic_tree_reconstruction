@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import ExitStack
 import csv
 from functools import lru_cache
@@ -28,8 +28,9 @@ MASS_FIELDS = (*STATES, "unresolved", "unresolved_excluded")
 METHOD_FIELDS = (*KEYS, *MASS_FIELDS, "cluster_forced", "run_id", "preprocessing_mode",
                  "identity", "normalization", "input_policy")
 REFERENCE_FIELDS = (*KEYS, "state", "undefined_reason", "evidence")
-REFERENCE_KINDS = {"truth", "restricted_reference", "study_reference"}
-UNDEFINED_REASONS = {"truth_noise", "mutation_loss", "not_in_reference"}
+REFERENCE_KINDS = {"truth", "restricted_reference", "study_reference", "reference_hypothesis"}
+UNDEFINED_REASONS = {"truth_noise", "mutation_loss", "not_in_reference", "not_in_published_tree",
+                     "unresolved_full_data"}
 
 
 def _ratio(numerator, denominator):
@@ -125,7 +126,7 @@ class _Stratum:
                 combined.mutation_support[mutation] = support
         return combined
 
-    def summarize(self, *, support_source, real_data):
+    def summarize(self, *, support_source, real_data, d3=False):
         pairs = sum(self.profiles.values())
         resolved_mass = math.fsum(count * (1 - profile[4]) for profile, count in self.profiles.items())
         undefined = Counter()
@@ -152,7 +153,7 @@ class _Stratum:
 
             if unresolved == 0:
                 complete += count
-                if not real_data and support_source != "representative":
+                if not real_data and support_source in ("native", "resampling"):
                     squared_errors.append(count * math.fsum(
                         (p - (label == state)) ** 2 for label, p in zip(STATES, mass)))
             elif unresolved < 1:
@@ -173,7 +174,7 @@ class _Stratum:
 
         mutation_count = len(self.defined_mutations)
         retained_count = len(self.retained_mutations)
-        score_label = "reference_agreement" if real_data else "accuracy"
+        score_label = "reference_concordance" if d3 else "reference_agreement" if real_data else "accuracy"
         curve = {}
         for threshold, (supported, correct) in zip(THRESHOLDS, thresholds):
             supported_mutations = sum(s >= threshold for s in self.mutation_support.values())
@@ -202,7 +203,7 @@ class _Stratum:
                       "complete_cases": complete, "complete_case_coverage": _ratio(complete, defined),
                       "partially_unresolved_pairs": partial},
             f"{score_label}_vs_coverage": curve,
-            "reference_agreement_bins" if real_data else "calibration": calibration,
+            f"{score_label}_bins" if real_data else "calibration": calibration,
             "confusions": [{"reference": truth, "prediction": predicted, "pairs": count}
                            for (truth, predicted), count in sorted(confusions.items())],
         }
@@ -219,6 +220,8 @@ def _ancestral(pairs, true_positive, predicted, true):
 
 
 def _support_source(identity):
+    if identity == "method_agreement":
+        return identity
     if identity in ("native_support", "unique_native_alternative_set"):
         return "native"
     if identity == "resampling_support":
@@ -233,8 +236,13 @@ def score_pairs(method_path, reference_path, *, outcome=None):
     policy, kind = metadata["input_policy"], metadata["reference_kind"]
     if policy not in ("v1", "v2") or kind not in REFERENCE_KINDS:
         raise ValueError("unsupported reference policy or reference kind")
-    if metadata["dataset"] != ("D1" if kind == "truth" else "D2"):
+    dataset = "D1" if kind == "truth" else "D3" if kind == "reference_hypothesis" else "D2"
+    if metadata["dataset"] != dataset:
         raise ValueError("reference dataset and kind differ")
+    if dataset == "D3":
+        name, depends_on = metadata["reference_name"], metadata["depends_on"]
+        if (not depends_on or (name != f"full_data_{depends_on}" and (name, depends_on) != ("published_reference", "conipher"))):
+            raise ValueError("D3 reference hypothesis needs a matching dependence")
     if outcome is not None and (outcome["case_id"] != metadata["case_id"]
                                 or outcome.get("input_policy", "v1") != policy):
         raise ValueError("outcome/reference case or input policy mismatch")
@@ -280,15 +288,19 @@ def score_pairs(method_path, reference_path, *, outcome=None):
             run_id != outcome["run_id"] or mode != outcome["preprocessing_mode"]):
         raise ValueError("pair-table identity does not match outcome")
     support_source = _support_source(table_identity)
-    return {
+    result = {
         "dataset": metadata["dataset"], "reference_kind": kind, "input_policy": policy,
         "case_id": metadata["case_id"], "tumour_id": metadata["tumour_id"],
         "patient_id": metadata.get("patient_id"), "configuration": metadata.get("configuration"),
         "run_id": run_id, "preprocessing_mode": mode, "identity": table_identity,
         "normalization": normalization, "support_source": support_source,
-        "strata": {name: stratum.summarize(support_source=support_source, real_data=kind != "truth")
+        "strata": {name: stratum.summarize(support_source=support_source, real_data=kind != "truth", d3=dataset == "D3")
                    for name, stratum in zip(STRATA, (all_pairs, forced, inferred))},
     }
+    if dataset == "D3":
+        result.update(reference_name=metadata["reference_name"], depends_on=metadata["depends_on"],
+                      evaluation_label="reference_concordance")
+    return result
 
 
 def _rates(case):
@@ -303,9 +315,10 @@ def _rates(case):
         for field in ("value", "complete_case_coverage"):
             rates[name, "brier", field] = stratum["brier"][field]
         for family in ("accuracy_vs_coverage", "reference_agreement_vs_coverage",
-                       "calibration", "reference_agreement_bins"):
+                       "calibration", "reference_agreement_bins", "reference_concordance_vs_coverage",
+                       "reference_concordance_bins"):
             for level, values in stratum.get(family, {}).items():
-                for field in ("coverage", "accuracy", "reference_agreement", "mutation_retention",
+                for field in ("coverage", "accuracy", "reference_agreement", "reference_concordance", "mutation_retention",
                               "pair_retention", "mean_support"):
                     if field in values:
                         rates[name, family, level, field] = values[field]
@@ -313,9 +326,8 @@ def _rates(case):
 
 
 def _ensure_compatible(cases):
-    comparable = ("dataset", "reference_kind", "input_policy", "preprocessing_mode", "support_source")
-    signature = itemgetter(*comparable)
-    if not cases or len({signature(case) for case in cases}) != 1:
+    comparable = ("dataset", "reference_kind", "reference_name", "input_policy", "preprocessing_mode", "support_source")
+    if not cases or len({tuple(case.get(field) for field in comparable) for case in cases}) != 1:
         raise ValueError("scores must share dataset, reference kind, input policy, mode, and support source")
 
 
@@ -372,7 +384,7 @@ def aggregate(cases, *, seed, resamples=2000):
     """Give each independent D1 tumour equal weight. Group D2 assays by patient."""
     cases = list(cases)
     _ensure_compatible(cases)
-    real_data = cases[0]["dataset"] == "D2"
+    real_data = cases[0]["dataset"] in ("D2", "D3")
     indexed = _index_cases(cases, real_data=real_data)
     if real_data:
         patients = {}
@@ -388,7 +400,7 @@ def paired_differences(left, right, *, seed, resamples=2000):
     if not left or not right:
         raise ValueError("paired methods each require at least one case")
     _ensure_compatible(left + right)
-    real_data = left[0]["dataset"] == "D2"
+    real_data = left[0]["dataset"] in ("D2", "D3")
     left = _index_cases(left, real_data=real_data)
     right = _index_cases(right, real_data=real_data)
     common = sorted(left.keys() & right.keys())
@@ -405,6 +417,90 @@ def paired_differences(left, right, *, seed, resamples=2000):
             patients.setdefault(patient_id, {})[case_id] = _bootstrap([rates], seed=seed, resamples=resamples)
         return {"patients": patients}
     return _bootstrap(differences, seed=seed, resamples=resamples)
+
+
+def aggregate_stratified(cases, *, family_weights, seed, resamples=2000):
+    """Average primary family means and resample whole tumours within each family."""
+    from d1_grid import FAMILIES
+
+    if (family_weights != {family: 1 / len(FAMILIES) for family in FAMILIES}
+            or type(seed) is not int or type(resamples) is not int or resamples < 1):
+        raise ValueError("stratified bootstrap requires balanced primary family weights, integer seed and positive resamples")
+    groups = defaultdict(list)
+    for case in cases:
+        if case["dataset"] == "D1" and case.get("family_type") == "primary-clean":
+            if case.get("family") not in family_weights:
+                raise ValueError("unknown primary generator family")
+            groups[case["family"]].append(case)
+    if groups.keys() != family_weights.keys():
+        raise ValueError("both primary generator families must contribute")
+    primary = [case for family in sorted(groups) for case in groups[family]]
+    _ensure_compatible(primary)
+    _index_cases(primary, real_data=False)
+    rng = random.Random(seed)
+    rates, draws = {}, {}
+    for family, group in sorted(groups.items()):
+        rates[family] = [_rates(case) for case in sorted(group, key=itemgetter("tumour_id"))]
+        count = len(group)
+        draws[family] = [rng.choices(range(count), k=count) for _ in range(resamples)] if count >= 5 else []
+    metrics = {}
+    for path in _rates(primary[0]):
+        values = {family: [row[path] for row in family_rates] for family, family_rates in rates.items()}
+        counts = {family: sum(value is not None for value in group) for family, group in values.items()}
+        weights = sorted(family_weights.items())
+        mean = None
+        if all(counts.values()):
+            mean = math.fsum(weight * math.fsum(v for v in values[family] if v is not None) / counts[family]
+                             for family, weight in weights)
+        interval = "not_reported"
+        if min(counts.values()) >= 5:
+            estimates = []
+            for index in range(resamples):
+                means = []
+                for family, weight in weights:
+                    sampled = [values[family][i] for i in draws[family][index] if values[family][i] is not None]
+                    if sampled:
+                        means.append(weight * math.fsum(sampled) / len(sampled))
+                if len(means) == len(weights):
+                    estimates.append(math.fsum(means))
+            if estimates:
+                estimates.sort()
+                interval = [_percentile(estimates, q) for q in (0.025, 0.975)]
+        level = metrics
+        for key in path[:-1]:
+            level = level.setdefault(key, {})
+        level[path[-1]] = {"mean": mean, "contributing_tumours": sum(counts.values()),
+                           "contributing_by_family": counts, "interval": interval}
+    return {"family_weights": family_weights, "tumours_by_family": {family: len(group) for family, group in groups.items()},
+            "seed": seed, "resamples": resamples, "confidence_level": 0.95, "strata": metrics}
+
+
+def holm(p_values):
+    """Holm–Bonferroni adjusted values in the original hypothesis order."""
+    p_values = list(p_values)
+    if any(type(value) not in (int, float) or not 0 <= value <= 1 for value in p_values):
+        raise ValueError("p-values must be numbers between zero and one")
+    adjusted = [0.0] * len(p_values)
+    previous = 0.0
+    for rank, index in enumerate(sorted(range(len(p_values)), key=p_values.__getitem__)):
+        previous = max(previous, min(1.0, (len(p_values) - rank) * p_values[index]))
+        adjusted[index] = previous
+    return adjusted
+
+
+def bootstrap_p_value(differences, *, seed, resamples=2000):
+    """Two-sided paired bootstrap tail area at zero for one prespecified contrast."""
+    if type(seed) is not int or type(resamples) is not int or resamples < 1:
+        raise ValueError("bootstrap requires an integer seed and positive resample count")
+    values = [value for value in differences if value is not None]
+    if len(values) < 5:
+        return None
+    observed = math.fsum(values)
+    if observed == 0:
+        return 1.0
+    rng = random.Random(seed)
+    opposite = sum(math.fsum(rng.choices(values, k=len(values))) * observed <= 0 for _ in range(resamples))
+    return min(1.0, 2 * opposite / resamples)
 
 
 def smoke_outcome(outcome_dir, reference_path, *, root=ROOT):
@@ -523,10 +619,21 @@ def main(argv=None):
     smoke.add_argument("--outcome", type=Path, required=True, help="run directory containing result.json")
     smoke.add_argument("--reference", type=Path, required=True, help="reference pairs.tsv.gz")
     commands.add_parser("smoke-panel", help="score the validated v2 outcomes recorded so far")
+    commands.add_parser("plan-check", help="verify the locked analysis plan")
+    report = commands.add_parser("report", help="report precomputed pair scores by dataset, family and stratum")
+    report.add_argument("--scores", type=Path, required=True)
+    report.add_argument("--output", type=Path, required=True)
+    report.add_argument("--phase", choices=("main", "qualification"), required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "smoke-panel":
             print(json.dumps(smoke_panel(), sort_keys=True))
+        elif args.command == "plan-check":
+            import analysis_report
+            print(f"analysis plan OK {analysis_report.require(ROOT)['plan_sha256']}")
+        elif args.command == "report":
+            import analysis_report
+            print(analysis_report.report_file(args.scores, args.output, phase=args.phase, root=ROOT))
         else:
             print(smoke_outcome(args.outcome, args.reference))
     except (KeyError, OSError, ValueError) as error:

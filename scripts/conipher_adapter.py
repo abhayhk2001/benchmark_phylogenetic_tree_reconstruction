@@ -59,9 +59,9 @@ def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK", 
             item = dropped.setdefault(row["mutation_id"], {"stage": "preprocessing", "reasons": []})
             item["reasons"] = sorted(set(item["reasons"]) | {estimate["reason"]})
     kept = set(metadata["universe"]["mutations"]) - set(dropped)
-    if set(clusters) != kept:
+    if clusters is not None and set(clusters) != kept:
         raise AdapterError(f"{context}: shared partition does not cover eligible mutations", "preprocessing_failure")
-    cluster_codes = {cluster: str(i) for i, cluster in enumerate(sorted(set(clusters.values())), 1)}
+    cluster_codes = {cluster: str(i) for i, cluster in enumerate(sorted(set((clusters or {}).values())), 1)}
     mutation_codes, keys, rows = {}, {}, []
     for row in sorted(observations, key=lambda r: (r["mutation_id"], samples.index(r["sample_id"]))):
         mutation, sample = row["mutation_id"], row["sample_id"]
@@ -80,7 +80,7 @@ def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK", 
         keys[key], mutation_codes[mutation] = mutation, key
         estimate = estimates[mutation, sample]
         rows.append(dict(zip(COLUMNS, [case_code, sample_codes[sample], *fields[1:],
-            cluster_codes[clusters[mutation]], estimate["ccf_phylo"], estimate["ccf_obs"], estimate["mut_copy"],
+            cluster_codes[clusters[mutation]] if clusters is not None else "", estimate["ccf_phylo"], estimate["ccf_obs"], estimate["mut_copy"],
             row["major_cn"], row["minor_cn"], row["ref_counts"], row["alt_counts"], row["depth"], row["purity"], "NA"])))
     mappings = [{"kind": kind, "export_id": code, "canonical_id": canonical}
                 for kind, mapping in (("mutation", mutation_codes), ("sample", sample_codes), ("cluster", cluster_codes))
@@ -93,7 +93,44 @@ def input_payload(metadata, observations, clusters, *, case_code, prefix="BMK", 
         "allele_placeholder": "N (identifier only, only where canonical allele is null)",
         "exclusion_agreement": {"same_mutation_set": set(dropped) == set(baseline),
             "phyclone_excluded": len(baseline), "conipher_excluded": len(dropped)},
-        "input_clusters": {m: cluster_codes[clusters[m]] for m in sorted(clusters)}}
+        "input_clusters": {m: cluster_codes[clusters[m]] for m in sorted(clusters or {})}}
+
+
+def prepare_integrated(case_dir, root):
+    metadata, observations = c.read_case(case_dir)
+    mode = c.RECOMMENDED_MODE
+    if mode not in c.case_modes(metadata) or metadata.get("recommended_clusterer") != "conipher":
+        raise AdapterError("integrated clustering requires a declared CONIPHER workflow")
+    case_id = metadata["case_id"]
+    output = root / c.policy_root("derived", "v2") / case_id / mode / "conipher"
+    payload, artifact = input_payload(metadata, observations, None, case_code="BMK0001", input_policy="v2")
+    artifact.update(case_id=case_id, preprocessing_mode=mode, integrated_clustering="PyClone 0.13.1",
+                    canonical_hashes={name: c.sha256(case_dir / name) for name in ("metadata.json", "observations.jsonl")},
+                    files={name: hashlib.sha256(value.encode()).hexdigest() for name, value in payload.items()},
+                    **c.policy_fields("v2"))
+    payload["artifact.json"] = json.dumps(artifact, indent=2, sort_keys=True) + "\n"
+    from replicate_runners import stage_bytes
+
+    for name, value in payload.items():
+        stage_bytes(value.encode(), output / name)
+    return output
+
+
+def integrated_assignments(path, mappings, excluded):
+    reverse = {row["export_id"]: row["canonical_id"] for row in mappings if row["kind"] == "mutation"}
+    clusters = {}
+    for row in prep.table(path):
+        key = ":".join(row[field] for field in ("CASE_ID", "CHR", "POS", "REF", "ALT"))
+        mutation = reverse.get(key)
+        cluster = row["CLUSTER"]
+        if mutation is None or not cluster or clusters.setdefault(mutation, cluster) != cluster:
+            raise AdapterError("integrated CONIPHER clustering has unknown or inconsistent assignments")
+    if not clusters:
+        raise AdapterError("integrated CONIPHER clustering kept no mutations", "unsupported_input")
+    excluded = {**excluded, **{mutation: {"stage": "conipher-clustering", "reasons": ["removed_by_integrated_clustering"]}
+                              for mutation in reverse.values() if mutation not in clusters}}
+    mappings = [row for row in mappings if row["kind"] != "mutation" or row["canonical_id"] in clusters]
+    return mappings, clusters, excluded
 
 
 def prepare(case_dir, mode, panel, *, root=ROOT, input_policy="v1"):
@@ -242,7 +279,7 @@ def map_native(extracted, mappings, input_clusters, pre_excluded):
     return representative, alternatives, excluded, errors
 
 
-def export_pairs(case_dir, prepared_dir, extracted, output, run_id):
+def export_pairs(case_dir, prepared_dir, extracted, output, run_id, *, native_partition=None):
     metadata, _ = c.read_case(case_dir)
     prepared_dir, output = Path(prepared_dir), Path(output)
     artifact = json.loads((prepared_dir / "artifact.json").read_text())
@@ -251,6 +288,8 @@ def export_pairs(case_dir, prepared_dir, extracted, output, run_id):
     mappings = prep.table(prepared_dir / "id_mapping.tsv")
     pre_excluded = json.loads((prepared_dir / "exclusions.json").read_text())
     clusters = artifact["input_clusters"]
+    if native_partition is not None:
+        mappings, clusters, pre_excluded = integrated_assignments(native_partition, mappings, pre_excluded)
     try:
         tree, alternatives, excluded, errors = map_native(extracted, mappings, clusters, pre_excluded)
     except (KeyError, TypeError) as exc:

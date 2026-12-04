@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
 import evaluation_panels
 import morris_extract
-from run_in_env import THREAD_ENV, checksum_tree
+from run_in_env import THREAD_ENV, checksum_tree, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOL = "pairtree"
@@ -45,12 +45,15 @@ def classify(record, stderr=""):
 
 def execute(panel, phase, stage, run_id, inputs, command, settings, seed, cpus=1):
     """Reuse only exact requests; retain failed and partial native outputs."""
-    path = ROOT / "runs" / run_id / "execution.json"
+    execution_root = panel.get("replicate_root", ROOT)
+    if execution_root != ROOT:
+        require_local_inputs(execution_root, inputs)
+    path = execution_root / "runs" / run_id / "execution.json"
     budget = panel["budget"][TOOL]
     limit = budget[f"{phase}_{stage}_seconds"]
     if not path.exists():
         spent = 0.0
-        for prior in (ROOT / "runs").glob(f"{TOOL}-*/execution.json"):
+        for prior in (execution_root / "runs").glob(f"{TOOL}-*/execution.json"):
             record = json.loads(prior.read_text())
             if record.get("settings", {}).get("phase") == phase and (
                     record.get("settings", {}).get("input_policy", "v1") == settings.get("input_policy", "v1")):
@@ -65,6 +68,8 @@ def execute(panel, phase, stage, run_id, inputs, command, settings, seed, cpus=1
             args += ["--input", str(item)]
         for key, value in settings.items():
             args += ["--setting", f"{key}={value}"]
+        if execution_root != ROOT:
+            args += ["--runs-dir", str(execution_root / "runs")]
         subprocess.run([*args, "--", *command], check=False)
     if not path.exists():
         raise CaseFailure("unsupported_input", "wrapper could not start; no execution record")
@@ -98,7 +103,7 @@ def execute(panel, phase, stage, run_id, inputs, command, settings, seed, cpus=1
                     classification = error["failure_class"]
             except (OSError, ValueError):
                 pass
-        raise CaseFailure(classification, f"failed {stage}: {path.relative_to(ROOT)}")
+        raise CaseFailure(classification, f"failed {stage}: {path.relative_to(execution_root)}")
     if phase == "pilot" and (record["emulated"] or record["container_arch"] != "amd64"
             or record["host"]["os"] != "Linux" or record["host"]["arch"] != "amd64"):
         raise CaseFailure("stability_concern", "pilot execution did not meet native x86-64 Linux gate")
@@ -120,7 +125,7 @@ def extract(panel, phase, run_id, output, settings):
     files = list(output.glob("*.npz"))
     if len(files) != 1:
         raise CaseFailure("invalid_output", "expected exactly one native npz")
-    extractor = ROOT / "scripts/morris_extract.py"
+    extractor = panel.get("replicate_root", ROOT) / "scripts/morris_extract.py"
     command = ["python3", "/inputs/morris_extract.py", TOOL, f"/inputs/{output.name}/{files[0].name}", "/out/native.json"]
     extracted = execute(panel, phase, "extraction", run_id + "-extraction", [output, extractor], command, settings, None)
     try:
@@ -169,28 +174,40 @@ def example_parity(panel):
     return result
 
 
-def run_case(panel, job, phase="validation", lock_panel=None):
+def run_case(panel, job, phase="validation", lock_panel=None, *, replicate_root=None):
     evaluation_panels.runner_guard(phase, job.get("case_id"), lock_panel)  # before any execution record
+    if phase == "main":
+        import main_settings
+        panel, job = main_settings.admit("pairtree", panel, job, ROOT, replicated=replicate_root is not None)
     import morris_adapter as adapter
     import pairtree_orchard_panel
     if c.sha256(ROOT / panel["source_panel"]["path"]) != panel["source_panel"]["sha256"]:
         raise CaseFailure("unsupported_input", "source-panel hash changed; no pairtree run may start")
     case_id, mode, bundle = job["case_id"], job["mode"], job["bundle"]
     native_settings = job["settings"]
-    pairtree_orchard_panel.validate_request(panel, TOOL, case_id, mode, bundle,
-        settings=native_settings, same_seed_repeat=job.get("same_seed_repeat", False))
+    if phase != "main":
+        pairtree_orchard_panel.validate_request(panel, TOOL, case_id, mode, bundle,
+            settings=native_settings, same_seed_repeat=job.get("same_seed_repeat", False))
     seed = next(row[TOOL] for row in panel["seed_bundles"] if row["bundle"] == bundle)
     tag = f"c{native_settings['tree_chains']}-t{native_settings['trees_per_chain']}"
     run_id = f"{TOOL}-{case_id}-{mode}-{phase}-b{bundle}-{tag}" + ("-repeat" if job.get("same_seed_repeat") else "")
     policy = panel.get("input_policy", "v1")
-    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    input_root = panel.get("replicate_root", ROOT) if replicate_root is None else Path(replicate_root)
+    case_dir = input_root / c.policy_root("canonical", policy) / case_id
     prepared = None
     if policy == "v2":
         import input_policy_panel
-        prepared = input_policy_panel.verify_inputs(panel, "pairtree", case_id, mode, ROOT)
+        prepared = input_policy_panel.verify_inputs(panel, "pairtree", case_id, mode, input_root)
         if phase == "pilot":
             run_id += "-input-policy-v2"
-    result_dir = ROOT / "runs" / run_id
+    if phase == "main":
+        run_id = main_settings.run_id("pairtree", case_id, mode, bundle, panel["settings_sha256"])
+    if replicate_root is not None:
+        from replicate_runners import identity
+        run_id, replicate_seed = identity(run_id, case_dir, mode)
+        panel = {**panel, "replicate_root": input_root}
+        seed = replicate_seed
+    result_dir = input_root / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "job": job,
         "tool": TOOL, "run_id": run_id, "seed": seed, "failure_class": None,
@@ -199,7 +216,7 @@ def run_case(panel, job, phase="validation", lock_panel=None):
     try:
         metadata, observations = c.read_case(case_dir)
         exclusions = c.exclusions(observations)
-        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=ROOT)
+        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=input_root)
         artifact = json.loads((prepared / "artifact.json").read_text())
         assignments, exclusions = artifact["input_clusters"], artifact["exclusions"]
         result["input_artifact_sha256"] = c.sha256(prepared / "artifact.json")
@@ -208,6 +225,8 @@ def run_case(panel, job, phase="validation", lock_panel=None):
             "input_artifact_sha256": result["input_artifact_sha256"], **c.policy_fields(policy)}
         command = native_command(f"/inputs/{prepared.name}/inputs.ssm", f"/inputs/{prepared.name}/inputs.params.json",
             "/out/results.npz", native_settings, seed)
+        if phase == "main":
+            settings["settings_sha256"] = panel["settings_sha256"]
         result["stage_outcomes"]["inference"] = "started"
         output = execute(panel, phase, "inference", run_id + "-inference", [prepared], command, settings, seed, native_settings["tree_chains"])
         result["stage_outcomes"]["inference"] = "validated"
@@ -224,7 +243,7 @@ def run_case(panel, job, phase="validation", lock_panel=None):
         for stage, outcome in result["stage_outcomes"].items():
             if outcome != "validated":
                 result["stage_outcomes"][stage] = {"failure_class": result["failure_class"],
-                    "executed": (ROOT / "runs" / f"{run_id}-{stage}/execution.json").exists()}
+                    "executed": (input_root / "runs" / f"{run_id}-{stage}/execution.json").exists()}
         if metadata is None:
             result["universe_unavailable"] = True
         else:
@@ -234,8 +253,10 @@ def run_case(panel, job, phase="validation", lock_panel=None):
                 c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded=exclusions,
                     run_id=run_id, mode=mode, identity="run_failed", denominator=1), input_policy=policy, artifacts=(metadata,))
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "extraction")
-        if (ROOT / "runs" / f"{run_id}-{stage}/execution.json").exists()]
+        if (input_root / "runs" / f"{run_id}-{stage}/execution.json").exists()]
     result.update(c.policy_fields(policy))
+    if phase == "main":
+        main_settings.capture(result, input_root, panel["settings_sha256"])
     (result_dir / "result.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     print(f"{case_id} {mode} {phase} b{bundle} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result

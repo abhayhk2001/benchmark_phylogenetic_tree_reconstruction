@@ -1,0 +1,338 @@
+{
+  "schema_version": 1,
+  "frozen": false,
+  "frozen_date": null,
+  "settings_sha256": null,
+  "resampling": {
+    "seed_bundles": {
+      "value": null,
+      "source": null
+    },
+    "B": {
+      "value": null,
+      "source": null
+    },
+    "beta_binomial_cases": {
+      "value": null,
+      "source": null
+    }
+  },
+  "tools": {
+    "phyclone": {
+      "deterministic": {
+        "value": null,
+        "source": null
+      },
+      "inference_seconds": {
+        "value": null,
+        "source": null
+      },
+      "extraction_seconds": {
+        "value": null,
+        "source": null
+      },
+      "memory": {
+        "value": null,
+        "source": null
+      },
+      "settings": {
+        "density": {
+          "value": null,
+          "source": null
+        },
+        "precision": {
+          "value": null,
+          "source": null
+        },
+        "grid_size": {
+          "value": null,
+          "source": null
+        },
+        "num_particles": {
+          "value": null,
+          "source": null
+        },
+        "thin": {
+          "value": null,
+          "source": null
+        },
+        "proposal": {
+          "value": null,
+          "source": null
+        },
+        "num_samples_data_point": {
+          "value": null,
+          "source": null
+        },
+        "num_samples_prune_regraph": {
+          "value": null,
+          "source": null
+        },
+        "concentration_update": {
+          "value": null,
+          "source": null
+        },
+        "concentration_value": {
+          "value": null,
+          "source": null
+        },
+        "subtree_update_prob": {
+          "value": null,
+          "source": null
+        },
+        "resample_threshold": {
+          "value": null,
+          "source": null
+        },
+        "high_loss_prob": {
+          "value": null,
+          "source": null
+        },
+        "burnin": {
+          "value": null,
+          "source": null
+        },
+        "num_iters": {
+          "value": null,
+          "source": null
+        },
+        "num_chains": {
+          "value": null,
+          "source": null
+        },
+        "outlier_prob": {
+          "value": null,
+          "source": null
+        }
+      }
+    },
+    "conipher": {
+      "deterministic": {
+        "value": null,
+        "source": null
+      },
+      "inference_seconds": {
+        "value": null,
+        "source": null
+      },
+      "extraction_seconds": {
+        "value": null,
+        "source": null
+      },
+      "memory": {
+        "value": null,
+        "source": null
+      },
+      "settings": {
+        "ccf_buffer": {
+          "value": null,
+          "source": null
+        },
+        "pval_cutoff": {
+          "value": null,
+          "source": null
+        },
+        "use_boot": {
+          "value": null,
+          "source": null
+        },
+        "merge_clusters": {
+          "value": null,
+          "source": null
+        },
+        "correct_cpn_clusters": {
+          "value": null,
+          "source": null
+        },
+        "adjust_noisy_clusters": {
+          "value": null,
+          "source": null
+        },
+        "adjust_noisy_clusters_prop": {
+          "value": null,
+          "source": null
+        },
+        "min_ccf": {
+          "value": null,
+          "source": null
+        },
+        "min_cluster_size": {
+          "value": null,
+          "source": null
+        },
+        "multi_trees": {
+          "value": null,
+          "source": null
+        },
+        "n_clusters_to_move": {
+          "value": null,
+          "source": null
+        }
+      }
+    },
+    "pairtree": {
+      "deterministic": {
+        "value": null,
+        "source": null
+      },
+      "inference_seconds": {
+        "value": null,
+        "source": null
+      },
+      "extraction_seconds": {
+        "value": null,
+        "source": null
+      },
+      "memory": {
+        "value": null,
+        "source": null
+      },
+      "settings": {
+        "parallel": {
+          "value": null,
+          "source": null
+        },
+        "tree_chains": {
+          "value": null,
+          "source": null
+        },
+        "trees_per_chain": {
+          "value": null,
+          "source": null
+        },
+        "burnin": {
+          "value": null,
+          "source": null
+        },
+        "thinned_frac": {
+          "value": null,
+          "source": null
+        },
+        "phi_fitter": {
+          "value": null,
+          "source": null
+        },
+        "phi_iterations": {
+          "value": null,
+          "source": null
+        },
+        "sort_by_llh": {
+          "value": null,
+          "source": null
+        },
+        "gamma": {
+          "value": null,
+          "source": null
+        },
+        "zeta": {
+          "value": null,
+          "source": null
+        },
+        "iota": {
+          "value": null,
+          "source": null
+        }
+      }
+    },
+    "orchard": {
+      "deterministic": {
+        "value": null,
+        "source": null
+      },
+      "inference_seconds": {
+        "value": null,
+        "source": null
+      },
+      "extraction_seconds": {
+        "value": null,
+        "source": null
+      },
+      "memory": {
+        "value": null,
+        "source": null
+      },
+      "settings": {
+        "num_cpu_cores": {
+          "value": null,
+          "source": null
+        },
+        "num_instances": {
+          "value": null,
+          "source": null
+        },
+        "beam_width": {
+          "value": null,
+          "source": null
+        },
+        "expansion_factor": {
+          "value": null,
+          "source": null
+        },
+        "branching_factor": {
+          "value": null,
+          "source": null
+        },
+        "max_placements": {
+          "value": null,
+          "source": null
+        },
+        "node_order": {
+          "value": null,
+          "source": null
+        },
+        "force_monoprimary": {
+          "value": null,
+          "source": null
+        },
+        "ignore_zero_probs": {
+          "value": null,
+          "source": null
+        },
+        "rescale_depth": {
+          "value": null,
+          "source": null
+        },
+        "model": {
+          "value": null,
+          "source": null
+        },
+        "debug": {
+          "value": null,
+          "source": null
+        }
+      }
+    },
+    "fastbe": {
+      "deterministic": {
+        "value": null,
+        "source": null
+      },
+      "inference_seconds": {
+        "value": null,
+        "source": null
+      },
+      "extraction_seconds": {
+        "value": null,
+        "source": null
+      },
+      "memory": {
+        "value": null,
+        "source": null
+      },
+      "settings": {
+        "threads": {
+          "value": null,
+          "source": null
+        },
+        "assigned_root": {
+          "value": null,
+          "source": null
+        },
+        "beam_width": {
+          "value": null,
+          "source": null
+        }
+      }
+    }
+  }
+}

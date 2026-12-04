@@ -1,0 +1,8 @@
+{
+  "cases": {
+    "D1-CONIPHER_No-Noise-LTXSIM001": "synthetic-oracle",
+    "D2-p2_wgs-p2": "archived-hgsoc-study"
+  },
+  "replicates": 3,
+  "resampler": "binomial-jeffreys-v1"
+}

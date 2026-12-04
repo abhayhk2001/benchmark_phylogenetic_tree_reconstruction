@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
 import evaluation_panels
-from run_in_env import THREAD_ENV, checksum_tree
+from run_in_env import THREAD_ENV, checksum_tree, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 PINNED_COMMIT = "192a29c4ab078223b91aae5baf67752b2e6ea5db"
@@ -48,13 +48,16 @@ def classify(record, stderr=""):
 
 def execute(panel, phase, stage, run_id, inputs, command, settings, seed):
     """Reuse only exact recorded requests; retain all failures and partial files."""
-    path = ROOT / "runs" / run_id / "execution.json"
+    execution_root = panel.get("replicate_root", ROOT)
+    if execution_root != ROOT:
+        require_local_inputs(execution_root, inputs)
+    path = execution_root / "runs" / run_id / "execution.json"
     budget = panel["budget"]
     limit = budget[f"{phase}_{stage}_seconds"]
     cpus = budget["cpus"]
     if not path.exists():
         spent = 0.0
-        for prior in (ROOT / "runs").glob("conipher-*/execution.json"):
+        for prior in (execution_root / "runs").glob("conipher-*/execution.json"):
             record = json.loads(prior.read_text())
             if record.get("settings", {}).get("phase") == phase and (
                     record.get("settings", {}).get("input_policy", "v1") == settings.get("input_policy", "v1")):
@@ -69,6 +72,8 @@ def execute(panel, phase, stage, run_id, inputs, command, settings, seed):
             args += ["--input", str(item)]
         for key, value in settings.items():
             args += ["--setting", f"{key}={value}"]
+        if execution_root != ROOT:
+            args += ["--runs-dir", str(execution_root / "runs")]
         subprocess.run([*args, "--", *command], check=False)
     if not path.exists():
         raise CaseFailure("unsupported_input", "wrapper could not start; no execution record")
@@ -110,15 +115,15 @@ def execute(panel, phase, stage, run_id, inputs, command, settings, seed):
         classification = classify(record, logs)
         if stage == "extraction" and classification not in ("timeout", "memory_limit"):
             classification = "invalid_output"
-        raise CaseFailure(classification, f"failed {stage}: {path.relative_to(ROOT)}")
+        raise CaseFailure(classification, f"failed {stage}: {path.relative_to(execution_root)}")
     if phase == "pilot" and (record["emulated"] or record["container_arch"] != "amd64" or
             record["host"]["os"] != "Linux" or record["host"]["arch"] != "amd64"):
         raise CaseFailure("stability_concern", "pilot execution did not meet native x86-64 Linux gate")
     return path.parent / "out"
 
 
-def r_command(input_path, prefix, settings, seed, path="primary"):
-    if path not in ("primary", "direct") or (path == "primary" and settings["n_clusters_to_move"] != 5):
+def r_command(input_path, prefix, settings, seed, path="primary", *, case_code=None):
+    if path not in ("primary", "direct", "integrated") or (path != "direct" and settings["n_clusters_to_move"] != 5):
         raise CaseFailure("unsupported_input", "invalid execution path or primary search limit")
     def literal(value):
         return "TRUE" if value is True else "FALSE" if value is False else json.dumps(value)
@@ -129,6 +134,11 @@ def r_command(input_path, prefix, settings, seed, path="primary"):
         f"RNGkind=as.list(RNGkind()),execution_path={json.dumps(path)}),'/out/rng.json',auto_unbox=TRUE,pretty=TRUE); ")
     if path == "primary":
         script += f"conipher_treebuilding(input_tsv_loc={json.dumps(input_path)},out_dir='/out/',prefix={json.dumps(prefix)},{args})"
+    elif path == "integrated":
+        if case_code is None:
+            raise CaseFailure("preprocessing_failure", "integrated CONIPHER requires a native case code")
+        script += (f"conipher_run(case_id={json.dumps(case_code)},prefix={json.dumps(prefix)},out_dir='/out',"
+                   f"input_tsv_loc={json.dumps(input_path)},seed={seed},{args})")
     else:
         args = args.replace("multi_trees=", "run.multi.trees=")
         script += (f"input <- read.delim({json.dumps(input_path)},stringsAsFactors=FALSE,header=TRUE,fill=TRUE,quote=''); "
@@ -143,7 +153,7 @@ def extract(panel, phase, run_id, output, settings):
         raise CaseFailure("invalid_output", "expected exactly one native tree RDS")
     command = ["Rscript", "/inputs/conipher_extract.R", f"/inputs/{output.name}/{files[0].name}", "/out/native.json"]
     extracted = execute(panel, phase, "extraction", run_id + "-extraction",
-        [output, ROOT / "scripts/conipher_extract.R"], command, settings, None)
+        [output, panel.get("replicate_root", ROOT) / "scripts/conipher_extract.R"], command, settings, None)
     try:
         native = json.loads((extracted / "native.json").read_text())
         required = {"default_tree", "alt_trees", "trunk", "edgelength", "assignments",
@@ -208,27 +218,39 @@ def require_parity():
         raise CaseFailure("stability_concern", "increased-effort path lacks matching primary/direct parity evidence")
 
 
-def run_case(panel, job, phase="validation", lock_panel=None):
+def run_case(panel, job, phase="validation", lock_panel=None, *, replicate_root=None):
     evaluation_panels.runner_guard(phase, job.get("case_id"), lock_panel)  # before any execution record
+    if phase == "main":
+        import main_settings
+        panel, job = main_settings.admit("conipher", panel, job, ROOT, replicated=replicate_root is not None)
     import conipher_adapter as adapter
     import conipher_panel
     if c.sha256(ROOT / panel["source_panel"]["path"]) != panel["source_panel"]["sha256"]:
         raise CaseFailure("unsupported_input", "source-panel hash changed; no CONIPHER run may start")
     case_id, mode, bundle = job["case_id"], job["mode"], job["bundle"]
     effort, path = job["n_clusters_to_move"], job["path"]
-    conipher_panel.validate_request(panel, case_id, mode, bundle, effort=effort, path=path)
+    if phase != "main":
+        conipher_panel.validate_request(panel, case_id, mode, bundle, effort=effort, path=path)
     seed = next(row["conipher"] for row in panel["seed_bundles"] if row["bundle"] == bundle)
     tag = f"{phase}-b{bundle}-m{effort}-{path}" + ("-repeat" if job.get("same_seed_repeat") else "")
     run_id = f"conipher-{case_id}-{mode}-{tag}"
     policy = panel.get("input_policy", "v1")
-    case_dir = ROOT / c.policy_root("canonical", policy) / case_id
+    input_root = panel.get("replicate_root", ROOT) if replicate_root is None else Path(replicate_root)
+    case_dir = input_root / c.policy_root("canonical", policy) / case_id
     prepared = None
     if policy == "v2":
         import input_policy_panel
-        prepared = input_policy_panel.verify_inputs(panel, "conipher", case_id, mode, ROOT)
+        prepared = input_policy_panel.verify_inputs(panel, "conipher", case_id, mode, input_root)
         if phase == "pilot":
             run_id += "-input-policy-v2"
-    result_dir = ROOT / "runs" / run_id
+    if phase == "main":
+        run_id = main_settings.run_id("conipher", case_id, mode, bundle, panel["settings_sha256"])
+    if replicate_root is not None:
+        from replicate_runners import identity
+        run_id, replicate_seed = identity(run_id, case_dir, mode)
+        panel = {**panel, "replicate_root": input_root}
+        seed = replicate_seed
+    result_dir = input_root / "runs" / run_id
     result_dir.mkdir(parents=True, exist_ok=True)
     result = {"case_id": case_id, "preprocessing_mode": mode, "phase": phase, "job": job,
         "run_id": run_id, "seed": seed, "failure_class": None,
@@ -239,15 +261,20 @@ def run_case(panel, job, phase="validation", lock_panel=None):
         metadata, _ = c.read_case(case_dir)
         if path == "direct":
             require_parity()
-        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=ROOT)
+        prepared = prepared or adapter.prepare(case_dir, mode, panel, root=input_root)
         artifact = json.loads((prepared / "artifact.json").read_text())
+        if (path == "integrated") != (artifact.get("integrated_clustering") == "PyClone 0.13.1"):
+            raise CaseFailure("preprocessing_failure", "CONIPHER clustering and execution paths differ")
         assignments = artifact["input_clusters"]
         settings = {**panel["conipher_settings"], "n_clusters_to_move": effort,
             "phase": phase, "preprocessing_mode": mode, "execution_path": path, "seed_bundle": bundle,
             "input_artifact_sha256": c.sha256(prepared / "artifact.json"), **c.policy_fields(policy)}
         native_settings = {k: settings[k] for k in DEFAULTS}
         prefix = artifact.get("prefix", "BMK")
-        command = r_command(f"/inputs/{prepared.name}/input.tsv", prefix, native_settings, seed, path)
+        command = r_command(f"/inputs/{prepared.name}/input.tsv", prefix, native_settings, seed, path,
+                            case_code=artifact["native_case"] if path == "integrated" else None)
+        if phase == "main":
+            settings["settings_sha256"] = panel["settings_sha256"]
         result["stage_outcomes"]["inference"] = "started"
         output = execute(panel, phase, "inference", run_id + "-inference", [prepared], command, settings, seed)
         result["stage_outcomes"]["inference"] = "validated"
@@ -256,10 +283,15 @@ def run_case(panel, job, phase="validation", lock_panel=None):
         except (OSError, ValueError) as exc:
             raise CaseFailure("invalid_output", "native R/RNG metadata missing or invalid") from exc
         result["stage_outcomes"]["extraction"] = "started"
-        native = extract(panel, phase, run_id, output, settings)
+        partition = None
+        if path == "integrated":
+            partition = output / "Clustering" / f"{artifact['native_case']}.SCoutput.CLEAN.tsv"
+            require_local_inputs(input_root, [partition])
+            result["native_partition_sha256"] = c.sha256(partition)
+        native = extract(panel, phase, run_id, output / "Trees" if partition else output, settings)
         result["stage_outcomes"]["extraction"] = "validated"
         result["native_summary"] = adapter.export_pairs(case_dir, prepared,
-            native, result_dir / "pairs", run_id)
+            native, result_dir / "pairs", run_id, native_partition=partition)
         result["failure_class"] = result["native_summary"].get("failure_class")
         result["input_artifact_sha256"] = settings["input_artifact_sha256"]
     except (OSError, ValueError, KeyError) as exc:
@@ -269,7 +301,7 @@ def run_case(panel, job, phase="validation", lock_panel=None):
         for stage, outcome in result["stage_outcomes"].items():
             if outcome != "validated":
                 result["stage_outcomes"][stage] = {"failure_class": result["failure_class"],
-                    "executed": (ROOT / "runs" / f"{run_id}-{stage}/execution.json").exists()}
+                    "executed": (input_root / "runs" / f"{run_id}-{stage}/execution.json").exists()}
         if metadata is None:
             result["universe_unavailable"] = True
         else:
@@ -278,11 +310,13 @@ def run_case(panel, job, phase="validation", lock_panel=None):
             result["failure_coverage"] = c.write_pairs(pairs / "failed.tsv.gz",
                 c.pair_rows(metadata["universe"]["mutations"], [], clusters=assignments, excluded={},
                     run_id=run_id, mode=mode, identity="run_failed", denominator=1), input_policy=policy, artifacts=(metadata,))
-    logs = [ROOT / "runs" / f"{run_id}-inference/meta" / name for name in ("stdout.log", "stderr.log")]
+    logs = [input_root / "runs" / f"{run_id}-inference/meta" / name for name in ("stdout.log", "stderr.log")]
     result["search_limit_warning"] = any("Restricting number of clusters" in p.read_text(errors="replace") for p in logs if p.exists())
     result["execution_records"] = [f"runs/{run_id}-{stage}/execution.json" for stage in ("inference", "extraction")
-        if (ROOT / "runs" / f"{run_id}-{stage}/execution.json").exists()]
+        if (input_root / "runs" / f"{run_id}-{stage}/execution.json").exists()]
     result.update(c.policy_fields(policy))
+    if phase == "main":
+        main_settings.capture(result, input_root, panel["settings_sha256"])
     (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result

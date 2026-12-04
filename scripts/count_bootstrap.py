@@ -236,40 +236,64 @@ def write_replicate(base_dir, resampler, b, *, root=ROOT, rho=None, mode=None):
 EXPORT_TOOLS = ("phyclone", "conipher", "pairtree", "orchard", "fastbe")
 
 
-def export_replicate(replicate, case_id, mode, *, root=ROOT):
-    """Run the unchanged v2 preprocessing and every adapter export inside one replicate root.
+def export_replicate(replicate, case_id, mode, *, root=ROOT, tools=EXPORT_TOOLS):
+    """Run v2 preprocessing and the selected adapter exports inside one isolated root.
 
-    Returns {tool: canonical hashes its export records}; all five must equal the replicate's own hashes.
-    Estimated-mode clustering runs through phyclone_preprocess.wrapped, which needs a replicate-aware
-    run directory before it can run here (see docs/count_resampling.md, "Open integration point").
+    Returns {tool: canonical hashes its export records}; all must equal the replicate's own hashes.
     """
     import conipher_adapter
     import fastbe_adapter
     import input_policy_panel as ipp
     import morris_adapter
     import phyclone_preprocess
+    from replicate_runners import stage_input
+    from run_in_env import require_local_inputs
     from run_phyclone import verify_artifact
 
     replicate, root = Path(replicate), Path(root)
     case_dir = replicate / c.policy_root("canonical", "v2") / case_id
-    c.require_policy("v2", json.loads((case_dir / "metadata.json").read_text()))
     entries, _ = ipp.catalog(root)
-    entry = entries[case_id]
+    metadata = ipp.read_json(case_dir / "metadata.json")
+    c.require_policy("v2", metadata)
+    entry = entries.get(case_id, {"panel_id": case_id, "preprocessing_modes": c.case_modes(metadata)})
+    if mode == c.RECOMMENDED_MODE:
+        entry = {**entry, "preprocessing_modes": c.case_modes(metadata)}
     shared = replicate / c.policy_root("derived", "v2") / case_id / mode / "bundle-1"
     if not (shared / "artifact.json").is_file():
         panel = {**ipp.frozen_panel("phyclone", root), "input_policy": "v2"}
-        phyclone_preprocess.prepare(case_dir, mode, panel, root=replicate, input_policy="v2")
+        existing = {e["panel_id"] for e in panel["cases"]}
+        if case_id not in existing:
+            panel["cases"].append(entry)
+        if mode == "archived-hgsoc-study":
+            source = next(f for f in entry["source_files"] if f["method"] == "phyclone_outliers"
+                          and f["role"] == "study_cluster")
+            relative = Path("data/extracted") / entry["collection"] / source["relative_path"]
+            require_local_inputs(root, [root / relative])
+            require_local_inputs(replicate, [replicate / relative])
+            if c.sha256(root / relative) != source["sha256"]:
+                raise ValueError("archived study cluster hash changed")
+            stage_input(root / relative, replicate / relative)
+        cap = ipp.CAPS["inference_seconds"]
+        panel["budget"].update({"input-policy-v2-preprocessing_seconds": cap,
+                                "input-policy-v2-preprocessing_cpu_hours": 2 * cap / 3600})
+        phyclone_preprocess.prepare(case_dir, mode, panel, root=replicate, input_policy="v2",
+                                    wrapper_root=root)
     verify_artifact(shared, case_dir, mode)
     declaration = {"case_id": case_id, "mode": mode, "status": "prepared",
                    "artifact_sha256": c.sha256(shared / "artifact.json")}
     for tool, adapter in (("conipher", conipher_adapter), ("pairtree", morris_adapter), ("fastbe", fastbe_adapter)):
+        if tool not in tools and (tool != "pairtree" or "orchard" not in tools):
+            continue
         panel = ipp.frozen_panel(tool, root)
-        if case_id not in {e["panel_id"] for e in panel["cases"]}:
+        if mode == c.RECOMMENDED_MODE:
+            panel["cases"] = [e for e in panel["cases"] if e["panel_id"] != case_id]
+            panel["cases"].append(entry)
+        elif case_id not in {e["panel_id"] for e in panel["cases"]}:
             panel["cases"].append(entry)
         panel["shared_partitions"] = [declaration]
         adapter.prepare(case_dir, mode, panel, root=replicate, input_policy="v2")
     traced = {}
-    for tool in EXPORT_TOOLS:
+    for tool in tools:
         relative, _ = ipp.EXPORTS[tool]
         artifact = json.loads((shared.parent / relative / "artifact.json").read_text())
         c.require_policy("v2", artifact)
@@ -280,7 +304,7 @@ def export_replicate(replicate, case_id, mode, *, root=ROOT):
 # Execution driver (design D4).
 
 def drive(cases, replicates, resamplers, methods, *, runners, phase, mode, panel=None, root=ROOT,
-          rho_records=None, prepare=None):
+          rho_records=None, prepare=None, workspace=None, beta_cases=None, choose_workspace=None):
     """Run case × replicate × method for each resampler and account for every planned outcome.
 
     For a main-benchmark phase, every case must be in the locked panel (`runner_guard`). The check
@@ -290,29 +314,33 @@ def drive(cases, replicates, resamplers, methods, *, runners, phase, mode, panel
     import evaluation_panels
 
     root = Path(root)
+    workspace = root if workspace is None else Path(workspace)
     for case_id in cases:
         evaluation_panels.runner_guard(phase, case_id, panel, root)
     if set(resamplers) - set(RESAMPLERS) or set(methods) - set(runners):
         raise ValueError("unknown resampler or a method without a runner")
-    if BETABINOMIAL in resamplers and set(cases) - set(rho_records or {}):
+    beta_cases = set(cases if beta_cases is None else beta_cases)
+    if BETABINOMIAL in resamplers and (beta_cases - set(cases) or beta_cases - set(rho_records or {})):
         raise ValueError("beta-binomial replicates need a resolved ρ record for every case")
     prepare = prepare or (lambda replicate, case_id: export_replicate(replicate, case_id, mode, root=root))
     outcomes = []
     for resampler in resamplers:
-        for case_id in cases:
+        for case_id in (case for case in cases if resampler != BETABINOMIAL or case in beta_cases):
             for b in range(replicates):
                 job = {"resampler": resampler, "case_id": case_id, "replicate": b, "mode": mode,
                        "phase": phase, "tool_seed": tool_seed(case_id, b)}
                 try:
                     rho = rho_records[case_id] if resampler == BETABINOMIAL else None
+                    target = workspace if choose_workspace is None else choose_workspace(job)
                     path = write_replicate(root / c.policy_root("canonical", "v2") / case_id, resampler, b,
-                                           root=root, rho=rho, mode=mode if rho else None)
-                    replicate = replicate_root(root, resampler, case_id, b, mode if rho else None)
+                                           root=target, rho=rho, mode=mode if rho else None)
+                    replicate = replicate_root(target, resampler, case_id, b, mode if rho else None)
                     prepare(replicate, case_id)
                     hashes = case_hashes(path)
                 except Exception as exc:  # every planned job is still accounted for
                     for method in methods:
                         outcomes.append({**job, "method": method, "status": "run_failed",
+                                         "failure_class": getattr(exc, "failure_class", "preprocessing_failure"),
                                          "failure_stage": "replicate_preparation", "error": type(exc).__name__,
                                          "message": str(exc)[:500]})
                     continue
@@ -320,11 +348,14 @@ def drive(cases, replicates, resamplers, methods, *, runners, phase, mode, panel
                     record = {**job, "method": method, "replicate_hashes": hashes}
                     try:
                         result = runners[method](**job, replicate_root=replicate)
-                        outcomes.append({**record, "status": "completed", "result": result})
+                        failure = result.get("failure_class")
+                        outcomes.append({**record, "status": "run_failed" if failure else "completed",
+                                         "failure_class": failure, "result": result})
                     except Exception as exc:  # retained, never retried or dropped
                         outcomes.append({**record, "status": "run_failed", "failure_stage": "inference",
+                                         "failure_class": getattr(exc, "classification", "run_failed"),
                                          "error": type(exc).__name__, "message": str(exc)[:500]})
-    planned = len(resamplers) * len(cases) * replicates * len(methods)
+    planned = sum(len(beta_cases) if r == BETABINOMIAL else len(cases) for r in resamplers) * replicates * len(methods)
     if len(outcomes) != planned:
         raise AssertionError(f"accounted {len(outcomes)} of {planned} planned outcomes")
     return outcomes
@@ -355,9 +386,13 @@ def archived_collection(case_id):
 
 def rho_diagnostics(root=ROOT):
     """Per (case, mode) ρ over the archived qualification cases; reads canonical inputs and partitions only."""
+    import input_policy_panel as ipp
+
     root = Path(root)
-    targets = [(d.name, "v2") for d in sorted((root / c.policy_root("canonical", "v2")).iterdir())
-               if (d / "metadata.json").is_file()]
+    entries, _ = ipp.catalog(root)
+    v2_root = root / c.policy_root("canonical", "v2")
+    targets = [(case_id, "v2") for case_id in sorted(entries)
+               if (v2_root / case_id / "metadata.json").is_file()]
     targets += [(d.name, "v1") for d in sorted((root / c.policy_root("canonical", "v1")).iterdir())
                 if d.name.startswith("D3-") and (d / "metadata.json").is_file()]
     estimates, groups = {}, {}
@@ -397,10 +432,25 @@ def report_text(diagnostics):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("action", choices=("rho-report",))
-    parser.add_argument("--root", type=Path, default=ROOT)
+    subparsers = parser.add_subparsers(dest="action", required=True)
+    report = subparsers.add_parser("rho-report")
+    smoke = subparsers.add_parser("smoke")
+    production = subparsers.add_parser("run")
+    for command in (report, smoke, production):
+        command.add_argument("--root", type=Path, default=ROOT)
+    for command in (smoke, production):
+        command.add_argument("--case", action="append", required=True)
+    smoke.add_argument("--mode", choices=c.MODES, default="synthetic-oracle")
+    smoke.add_argument("--replicates", type=int, default=3)
+    production.add_argument("--mode", choices=c.MODES, default="estimated-pyclone-vi")
     args = parser.parse_args(argv)
     try:
+        if args.action in ("smoke", "run"):
+            import bootstrap_execution
+            ledger = (bootstrap_execution.smoke(args.case, args.mode, args.replicates, root=args.root)
+                      if args.action == "smoke" else bootstrap_execution.production(args.case, args.mode, root=args.root))
+            print(f"wrote {ledger}")
+            return 0
         text = report_text(rho_diagnostics(args.root))
     except (OSError, ValueError, KeyError) as exc:
         print(f"count-bootstrap {args.action} failed: {type(exc).__name__}: {exc}", file=sys.stderr)
