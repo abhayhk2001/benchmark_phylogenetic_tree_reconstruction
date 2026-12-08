@@ -70,10 +70,8 @@ def run(settings, workspace, images):
 
         ledger = execution.run_plan(ROOT, [case], mode, settings["replicates"], [settings["resampler"]],
                                     runners.SMOKE_PHASE, settings_hash, runners=runners.bindings(ROOT, images=images))
-        outcomes = [json.loads(line) for line in ledger.read_text().splitlines()]
-        expected = {(replicate, tool) for replicate in range(settings["replicates"]) for tool in panel.TOOLS}
-        completed = {(row["replicate"], row["method"]) for row in outcomes if row["status"] == "validated"}
-        if len(outcomes) != len(expected) or completed != expected:
+        _, _, outcomes = execution.load_ledger(ledger, ROOT)
+        if any(row["status"] != "completed" for row in outcomes.values()):
             raise ValueError(f"incomplete replicate outcomes for {case}. See {ledger}")
 
     checksums["deterministic_scores.json"] = execution.digest(deterministic_scores)

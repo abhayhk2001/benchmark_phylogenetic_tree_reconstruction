@@ -253,8 +253,15 @@ def main(argv=None):
         if args.mode:
             selection += ["--mode", args.mode]
         return amendments_panel.main(["run", "--tool", "fastbe", *selection])
-    panel = json.loads((ROOT / "manifests/fastbe_panel.json").read_text())
-    fastbe_panel.check(panel, ROOT)
+    if args.phase == "pilot" and args.input_policy == "v2":
+        import input_policy_panel
+        try:
+            panel = input_policy_panel.load_pilot("fastbe", ROOT, args.case, args.mode)
+        except (OSError, ValueError, KeyError) as exc:
+            parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
+    else:
+        panel = json.loads((ROOT / "manifests/fastbe_panel.json").read_text())
+        fastbe_panel.check(panel, ROOT)
     if args.phase == "example-parity":
         example_parity(panel)
         return 0
@@ -266,12 +273,6 @@ def main(argv=None):
     jobs = [job for job in jobs if (not args.case or job["case_id"] in args.case) and (not args.mode or job["mode"] == args.mode)]
     if not jobs:
         parser.error("no declared fastBE jobs match the selection")
-    if args.phase == "pilot" and args.input_policy == "v2":
-        import input_policy_panel
-        try:
-            panel = input_policy_panel.load_pilot("fastbe", ROOT, args.case, args.mode)
-        except (OSError, ValueError, KeyError) as exc:
-            parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open; this host cannot supply settings evidence.")
         return 2

@@ -34,10 +34,13 @@ Groups 1–5 are host- and freeze-independent. Group 6 task 6.1 is gated on `fre
 - [x] 4.2 Add fresh-source entries for both families to `scripts/load_cases.py` under input policy v2, building evaluation records from the truth root only. Verify schema parity against one archived tumour per family, and that the existing leakage test covers the new roots.
 - [ ] 4.3 Load every validated fresh tumour into `data/canonical-v2/`. Verify that each case's metadata carries the grid-manifest hash and that the loader summary count equals the validated-slot count.
 - [ ] 4.4 Build D1 reference pairs for every loaded fresh tumour with `scripts/reference_pairs.py`. Verify that every reference table key-joins its mutation universe exactly.
-- [ ] 4.5 Generate the 10-tumour `d1-calibration` block (CONIPHER family, anchor cell, calibration seed namespace) and load it. Verify that every calibration identifier is distinct from every grid identifier.
+- [x] 4.5 Generate the 10-tumour `d1-calibration` block (CONIPHER family, anchor cell, calibration seed namespace) and load it. Verify that every calibration identifier is distinct from every grid identifier.
+  - Verified 2026-12-04: all 10 slots validated and loaded under v2. Their canonical identifiers are disjoint from all 660 declared grid identifiers.
 - [x] 4.6 Implement the estimator diagnostic and its prespecified escalation rule (design D6) in `d1_grid.py report`. Verify with a fixture of known `m` and CCF that agreement, MAE, the clonal/subclonal and `major_cn > 1` splits, and the escalation decision are all hand-checked.
 - [ ] 4.7 Write `reports/d1_grid_generation.md`: cells, slot outcomes, generator failures, acceptance rates, unsupported cells, per-cell drawn-parameter spread next to the anchor's, and the estimator diagnostic with its escalation decision. Verify with an exact-regeneration test.
-- [ ] 4.8 Add a report-guard test. Verify that it fails if `reports/d1_grid_generation.md` contains any method name tied to an output, any accuracy metric name, or any path under `runs/`, and that it passes on the real report.
+  - Progress 2026-12-04: `scripts/d1_grid_report.py` regenerated the measured calibration report byte-for-byte. The native pilot and grid receipts are pending.
+- [x] 4.8 Add a report-guard test. Verify that it fails if `reports/d1_grid_generation.md` contains any method name tied to an output, any accuracy metric name, or any path under `runs/`, and that it passes on the real report.
+  - Verified 2026-12-04 against the generated report containing the measured calibration block. Injected violations cover method outputs, metric names, and relative and absolute run paths.
 
 ## 5. Panel Locks
 
@@ -52,8 +55,12 @@ Groups 1–5 are host- and freeze-independent. Group 6 task 6.1 is gated on `fre
 ## 6. Smoke and Integration
 
 - [ ] 6.1 **Gated on freeze tasks 3.3, 3.4 and 3.4a.** On emulation at the 900 s / 300 s caps, run all five tools on slot 0 of the anchor cell for each family, under estimated-pyclone-vi and synthetic-oracle, writing outputs under `runs/grid-smoke/`. Verify that all 20 outcomes are validated or classified and that no accuracy is computed or reported.
+  - Progress 2026-12-04: `scripts/grid_smoke.py` accounted for 20 fixture jobs, retained injected failures, and staged oracle evaluation data only for the oracle jobs. The real run awaits the locked and loaded anchor cases.
 - [ ] 6.2 Run `python3 -I -m unittest discover -s tests`, `d1_grid.py check`, `evaluation_panels.py check`, all existing panel checks, and `openspec validate generate-fresh-d1-grid-and-lock-evaluation-panels --strict`. Verify that every one passes.
+  - Progress 2026-12-04: the grid declaration, existing panel checks, strict OpenSpec validation and both generator image pins passed local verification. The D1 and D2 main planners refused the missing shared evaluation lock. Final verification follows the structure pilot and panel lock.
 - [ ] 6.3 Update `README.md` with the grid, report and panel commands. Verify that every listed command runs as written.
   - Progress 2026-11-30: the README section is written. `d1_grid.py check` and `openspec validate ... --strict` pass as written. `evaluation_panels.py check` reports the missing `manifests/evaluation_panels.json` as the README documents. `pilot`, `generate`, `report` and `evaluation_panels.py create` need the native structure pilot (3.3), so this task stays open.
+  - Progress 2026-12-04: verified the documented calibration, loading and report commands on this host. The native pilot, grid generation and panel-lock commands remain pending.
 - [ ] 6.4 Update `../stage_1_benchmarking_protocol.md` from measured evidence: §5.4 (clean definition, structure handling, prefix rule, unsupported cells), §11.4 (panel lock link and scope) and §19 (lineage exclusion). Verify that every new number cites the generation report or a manifest.
+  - Progress 2026-12-04: linked the measured clean-settings and lineage evidence and documented the grid and panel declarations. The unsupported-cell decisions and the locked panel link remain pending.
 - [x] 6.5 Verify with `git check-ignore` that generated inputs, truth, calibration data and canonical v2 cases are ignored and absent from distributable paths.

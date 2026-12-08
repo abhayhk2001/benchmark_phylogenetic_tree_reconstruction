@@ -204,6 +204,14 @@ class RunnerTests(unittest.TestCase):
                 mock.patch.object(runner.subprocess, "run") as launch:
             self.assertFalse(runner.native_host())
             launch.assert_not_called()
+        import run_in_env
+        with mock.patch.object(runner.platform, "system", return_value="Linux"), \
+                mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
+                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "udocker"}), \
+                mock.patch.object(run_in_env.shutil, "which", return_value="/usr/local/bin/udocker"), \
+                mock.patch.object(runner.subprocess, "run") as launch:
+            self.assertTrue(runner.native_host())  # daemonless backend: no `docker info`
+            launch.assert_not_called()
         run_id = "phyclone-tiny-pilot-inference"
         path, record = self.record(run_id=run_id, settings={"phase": "pilot"})
         record["limits"]["timeout_seconds"] = 60

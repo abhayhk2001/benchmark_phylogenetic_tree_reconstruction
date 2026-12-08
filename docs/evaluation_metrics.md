@@ -85,6 +85,8 @@ native safety cap. Extraction has its own measured resource record. fastBE
 contributes one baseline per comparison.
 
 The emulated CONIPHER no-noise smoke validated PhyClone, Pairtree, Orchard, and
-fastBE. CONIPHER reached the 900-second cap during integrated PyClone
-clustering. The outcome ledger records all five attempts under
+fastBE. CONIPHER reached the 900-second cap during integrated PyClone clustering.
+An isolated retry used the same inference settings and seed with a 3,600-second
+cap. It validated CONIPHER's inference and extraction, and its integrated
+partition hash matched the execution receipt. Both ledgers are under
 `runs/recommended-workflow/`.

@@ -24,7 +24,7 @@ ACCURACY = re.compile(
     r"(?<![A-Za-z])(?:accuracy|precision|recall|f1|brier|reference[ _-]agreement"
     r"|true[ _-]positive)(?![A-Za-z])",
     re.IGNORECASE)
-RUNS_PATH = re.compile(r"(?<![\w/.-])(?:\./)?runs/")
+RUNS_PATH = re.compile(r"(?<![\w.-])runs/")
 
 
 def violations(text):
@@ -66,8 +66,9 @@ Inputs live under data/derived-grid/ and truth under data/truth-grid/.
                 self.assertIn((1, "accuracy metric"), violations(line + "\n"))
 
     def test_flags_runs_paths(self):
-        self.assertIn((1, "runs/ path"), violations("See runs/grid-smoke/execution.json.\n"))
-        self.assertIn((1, "runs/ path"), violations("See ./runs/x.\n"))
+        for path in ("runs/grid-smoke/execution.json", "./runs/x", "../benchmarking/runs/x", "/workspace/runs/x"):
+            with self.subTest(path=path):
+                self.assertIn((1, "runs/ path"), violations(f"See {path}.\n"))
         self.assertEqual(violations("See benchmarking-reruns/x and data/runs_index.\n"), [])
 
     def test_family_labels_alone_are_not_method_outputs(self):

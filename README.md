@@ -244,20 +244,32 @@ recorded which cells are supported.
 
 ```sh
 python3 -I scripts/d1_grid.py check
-python3 -I scripts/d1_grid.py pilot                                   # native x86-64 Linux host
-python3 -I scripts/d1_grid.py generate --family pearsim --cell <cell> # after the pilot; native host
-python3 -I scripts/d1_grid.py report                                  # needs the calibration block
-python3 -I scripts/evaluation_panels.py create                        # one-time lock, after the pilot
+python3 -I scripts/d1_grid.py calibrate
+python3 -I scripts/load_cases.py --d1-grid d1-calibration
+python3 -I scripts/d1_grid.py report          # estimator diagnostic JSON after loading calibration
+python3 -I scripts/d1_grid_report.py          # generation accounting and estimator diagnostic
+```
+
+The calibration block uses its own seed namespace and can run before the native
+structure pilot. The [generation report](reports/d1_grid_generation.md) shows
+the available receipts. Run it again after the pilot and after grid generation.
+
+```sh
+python3 -I scripts/d1_grid.py pilot                                  # native x86-64 Linux host
+python3 -I scripts/d1_grid.py generate --family pearsim --cell anchor # on the native host after the pilot
+python3 -I scripts/d1_grid.py generate --family conipher --cell anchor
+python3 -I scripts/load_cases.py --d1-grid d1-grid
+python3 -I scripts/evaluation_panels.py create                       # one-time lock after the pilot
 python3 -I scripts/evaluation_panels.py check
-python3 -I scripts/evaluation_panels.py check --case <case-id> --panel <panel>
+python3 -I scripts/evaluation_panels.py check --case D1-d1g-pearsim-anchor-00 --panel primary_grid
+python3 -I scripts/grid_smoke.py                                     # locked and loaded anchor slots, emulated
 openspec validate generate-fresh-d1-grid-and-lock-evaluation-panels --strict
 ```
 
-Until the native structure pilot runs, only `d1_grid.py check` and the OpenSpec
-validation can pass; `evaluation_panels.py check` reports a missing
-`manifests/evaluation_panels.json`. `tests/test_grid_report_guard.py` checks
-`reports/d1_grid_generation.md` once that report exists: no method name next to an
-output, no accuracy metric name and no `runs/` path.
+Until the native structure pilot runs and the panel is created,
+`evaluation_panels.py check` reports a missing `manifests/evaluation_panels.json`.
+The generation report guard checks for method outputs, accuracy metric names,
+and paths under `runs/`.
 
 ## Count resampling and consensus selection
 
@@ -269,33 +281,57 @@ baseline and the beta-binomial sensitivity with per-case ML ρ. The
 python3 -I scripts/count_bootstrap.py rho-report   # writes reports/count_resampling_rho.md
 python3 -I scripts/count_bootstrap.py smoke --case D1-CONIPHER_No-Noise-LTXSIM001 \
   --mode synthetic-oracle --replicates 3
-openspec validate add-count-bootstrap-resampler --strict
-openspec validate add-resampling-support-and-consensus-selection --strict
-openspec validate wire-bootstrap-and-consensus-execution --strict
 ```
 
-Set `ledger` to the `outcomes.jsonl` path printed by the smoke command, then select the consensus trees.
+Copy the full `outcomes.jsonl` path from the `wrote` line into `ledger`, then
+select the consensus trees.
 
 ```sh
 python3 -I scripts/consensus.py select --ledger "$ledger"
 ```
 
+```sh
+openspec validate add-count-bootstrap-resampler --strict
+openspec validate add-resampling-support-and-consensus-selection --strict
+openspec validate wire-bootstrap-and-consensus-execution --strict
+```
+
 The archived CONIPHER no-noise smoke run validated all 30 outcomes and produced
-10 selection records, one per method and resampler. Both commands write under
-`runs/count-bootstrap/`. A rerun checks the input hashes before reusing retained
-outcomes. Production count resampling requires the locked uncertainty panel and a
-frozen main settings manifest.
+10 records, one per method and resampler. The selector reports its record count
+and writes the tables and `selection.json` files to `selections/` beside the
+ledger. A smoke rerun checks the input hashes before reusing retained outcomes.
+Production count resampling requires the locked uncertainty panel and a frozen
+main settings manifest.
 
 ## Main benchmark
+
+### D1 and D2 native preparation
+
+Run `scripts/preflight.sh` on the target x86-64 Linux host and confirm Docker
+reports native `linux/amd64` execution. Bring the pinned Docker images and the
+ignored D1/D2 inputs in `data/canonical-v2/` and `data/derived-v2/`. The v2
+pilots verify the frozen panel hashes and each selected input and can run from
+those prepared inputs. The CONIPHER increased-effort pilot also needs the
+verified `runs/conipher_path_parity.json` receipt and the pinned example input
+at `envs/src/CONIPHER/inst/extdata/input_table.tsv`. Keep fastBE and Pearsim
+images local under the restrictions below.
+
+The five v2 tool pilots and the D1 structure pilot can start from the existing
+manifests. After the structure pilot, generate and load the fresh D1 cases
+before planning their runs. The main D1 and D2 runners share the evaluation
+panel lock and require settings frozen from the five native pilot reports.
+
+### Main runs
 
 ```sh
 python3 -I scripts/main_settings.py check
 python3 -I scripts/benchmark.py plan --panel primary_grid --phase main
+python3 -I scripts/benchmark.py plan --panel d2 --phase main
 python3 -I scripts/benchmark.py run --plan "$plan" --workers 2
 python3 -I scripts/benchmark.py status --plan "$plan"
 ```
 
-The plan command prints the path to assign to `plan`. The runner keeps native
+Each plan command prints the path to assign to `plan`. The runner keeps native
 outputs and their hashes and resumes from verified records. The tracked settings
 template is unfrozen pending all five native pilot reports. The panel lock also
 awaits the native D1 structure pilot. An emulated fixture verified the PhyClone,

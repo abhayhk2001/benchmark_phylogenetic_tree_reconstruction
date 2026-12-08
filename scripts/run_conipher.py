@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
 import evaluation_panels
-from run_in_env import THREAD_ENV, checksum_tree, require_local_inputs
+from run_in_env import THREAD_ENV, checksum_tree, require_local_inputs, udocker_backend
 
 ROOT = Path(__file__).resolve().parent.parent
 PINNED_COMMIT = "192a29c4ab078223b91aae5baf67752b2e6ea5db"
@@ -325,6 +325,8 @@ def run_case(panel, job, phase="validation", lock_panel=None, *, replicate_root=
 def native_host():
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
         return False
+    if udocker_backend():  # execution records still gate emulated=false and an amd64 container
+        return True
     proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
     return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
 
@@ -351,17 +353,18 @@ def main(argv=None):
         if args.mode:
             selection += ["--mode", args.mode]
         return amendments_panel.main(["run", "--tool", "conipher", *selection])
-    panel = json.loads((ROOT / "manifests/conipher_panel.json").read_text())
-    conipher_panel.check(panel, ROOT)
-    if args.phase == "example-parity":
-        example_parity(panel)
-        return 0
     if args.phase == "pilot" and args.input_policy == "v2":
         import input_policy_panel
         try:
             panel = input_policy_panel.load_pilot("conipher", ROOT, args.case, args.mode)
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
+    else:
+        panel = json.loads((ROOT / "manifests/conipher_panel.json").read_text())
+        conipher_panel.check(panel, ROOT)
+    if args.phase == "example-parity":
+        example_parity(panel)
+        return 0
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
         return 2

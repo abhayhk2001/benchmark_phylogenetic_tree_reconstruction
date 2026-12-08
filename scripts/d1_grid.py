@@ -451,10 +451,7 @@ def generate_slot(manifest, family, cell, slot, *, root=ROOT, runner=None, image
     statistic = next(c for c in manifest["cells"] if c["id"] == cell)["statistic"]
     settings = manifest["families"][family]["cells"][cell]
     name = tumour_id(family, cell, slot, namespace)
-    relative = Path(family) / cell / f"{slot:02d}"
-    inputs, truth = root / INPUT_ROOT / relative, root / TRUTH_ROOT / relative
-    if namespace == NAMESPACES["calibration"]:
-        inputs, truth = root / INPUT_ROOT / "calibration" / relative, root / TRUTH_ROOT / "calibration" / relative
+    inputs, truth = slot_dirs(root, family, cell, slot, namespace)
     if inputs.exists() or truth.exists():
         raise ValueError(f"{name}: slot output already exists; refusing overwrite")
     record = {"tumour_id": name, "family": family, "cell": cell, "slot": slot, "namespace": namespace,
@@ -507,15 +504,17 @@ def slot_record(root, family, cell, slot, namespace=NAMESPACES["grid"]):
     return json.loads(path.read_text()) if path.is_file() else None
 
 
-def generate_cell(manifest, family, cell, *, root=ROOT, runner=None, image_id=docker_image_id, log=print):
+def generate_cell(manifest, family, cell, *, root=ROOT, runner=None, image_id=docker_image_id, log=print,
+                  namespace=NAMESPACES["grid"]):
     """Every slot of one cell, resuming after the last finished slot (seeds are deterministic)."""
     table = seeds(manifest)
     records = []
-    for slot in range(manifest["slots"]):
-        record = slot_record(root, family, cell, slot)
+    slots = manifest["calibration"]["tumours"] if namespace == NAMESPACES["calibration"] else manifest["slots"]
+    for slot in range(slots):
+        record = slot_record(root, family, cell, slot, namespace)
         if record is None:
             record = generate_slot(manifest, family, cell, slot, root=root, runner=runner, image_id=image_id,
-                                   table=table)
+                                   namespace=namespace, table=table)
         log(f"{record['tumour_id']}: {record['status']} after {record['attempts_used']} attempt(s)")
         records.append(record)
     return records
@@ -682,7 +681,7 @@ def calibration_diagnostic(root=ROOT):
         name = tumour_id(CALIBRATION["family"], CALIBRATION["cell"], slot, CALIBRATION["namespace"])
         if json.loads((truth / "generation.json").read_text())["status"] != "validated":
             continue
-        _, observations = canonical.read_case(root / "data/canonical-v2" / name)
+        _, observations = canonical.read_case(root / "data/canonical-v2" / case_id(name))
         rows += diagnostic_rows(observations, read_tsv(truth / f"{name}_full_truth_with_mut_id.tsv"))
         tumours.append(name)
     if not tumours:
@@ -692,7 +691,7 @@ def calibration_diagnostic(root=ROOT):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("create", "check", "pilot", "generate", "report"))
+    parser.add_argument("action", choices=("create", "check", "pilot", "generate", "calibrate", "report"))
     parser.add_argument("--family", choices=FAMILIES)
     parser.add_argument("--cell")
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -713,6 +712,13 @@ def main(argv=None):
             if not (args.family and args.cell):
                 raise ValueError("generate needs --family and --cell")
             generate(args.family, args.cell, root)
+        elif args.action == "calibrate":
+            manifest = read(root / MANIFEST)
+            check(manifest, root)
+            block = manifest["calibration"]
+            records = generate_cell(manifest, block["family"], block["cell"], root=root, namespace=block["namespace"])
+            if any(record["status"] != "validated" for record in records):
+                raise ValueError("not every calibration slot validated")
         else:
             check(read(root / MANIFEST), root)
             print(json.dumps(calibration_diagnostic(root), indent=2, sort_keys=True))

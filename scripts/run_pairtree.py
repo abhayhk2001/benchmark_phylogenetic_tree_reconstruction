@@ -291,17 +291,18 @@ def main(argv=None):
         if args.mode:
             selection += ["--mode", args.mode]
         return amendments_panel.main(["run", "--tool", "pairtree", *selection])
-    panel = json.loads((ROOT / "manifests/pairtree_orchard_panel.json").read_text())
-    pairtree_orchard_panel.check(panel, ROOT)
-    if args.phase == "example-parity":
-        example_parity(panel)
-        return 0
     if args.phase == "pilot" and args.input_policy == "v2":
         import input_policy_panel
         try:
             panel = input_policy_panel.load_pilot("pairtree", ROOT, args.case, args.mode)
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
+    else:
+        panel = json.loads((ROOT / "manifests/pairtree_orchard_panel.json").read_text())
+        pairtree_orchard_panel.check(panel, ROOT)
+    if args.phase == "example-parity":
+        example_parity(panel)
+        return 0
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
         return 2

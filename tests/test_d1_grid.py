@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import d1_grid as g
+import d1_grid_report as report
 
 IMAGES = {"pearsim": {"tag": "bench/pearsim:latest", "image_id": "sha256:" + "1" * 64, "redistributable": False},
           "conipher": {"tag": "bench/tracerx-sim:latest", "image_id": "sha256:" + "2" * 64, "redistributable": True}}
@@ -245,7 +246,10 @@ def fake_conipher(out, name, edges):
         with path.open("w") as fh:
             fh.write("\t" + "\t".join(fields) + "\n")
             fh.writelines(f"{i}\t" + "\t".join(row[f] for f in fields) + "\n" for i, row in enumerate(rows))
-    (directory / f"{name}_params.json").write_text("{}\n")
+    (directory / f"{name}_params.json").write_text(json.dumps({
+        "tx_simulation_arguments": {key: 1 for _, key in report.DRAWN_PARAMETERS},
+        "sample_purity": {"S1": 0.3, "S2": 0.6},
+    }))
 
 
 class Runner:
@@ -582,6 +586,8 @@ class PilotTests(unittest.TestCase):
         moved = self.root / g.UNSUPPORTED_ROOT / "truth/conipher/structure-broad/00/generation.json"
         self.assertEqual(json.loads(moved.read_text())["status"], "attempts_exhausted")
         self.assertTrue((self.root / g.INPUT_ROOT / "conipher/structure-linear/01/input.tsv").is_file())
+        self.assertIn("| CONIPHER family | structure-broad | unsupported | 2/2 | 0 | 0, 1 | 6 | 0 | 0.00% |",
+                      report.render(self.root))
         # Rerunning the pilot reuses every recorded decision and starts no attempt.
         idle = Runner(self.root, [])
         g.pilot(self.root, runner=idle, image_id=self.images.get, families=("conipher",), log=lambda _: None)
@@ -606,6 +612,28 @@ class PilotTests(unittest.TestCase):
                                   image_id=self.images.get, log=lambda _: None)
         self.assertEqual(len(runner.calls), 1)
         self.assertEqual([r["slot"] for r in records], [0, 1])
+
+    def test_calibration_uses_separate_slots_and_seeds(self):
+        manifest = g.read(self.root / g.MANIFEST)
+        block = manifest["calibration"]
+        table = g.seeds(manifest)
+        runner = Runner(self.root, ["branching"] * block["tumours"])
+        records = g.generate_cell(manifest, "conipher", "anchor", root=self.root, runner=runner,
+                                  image_id=self.images.get, log=lambda _: None, namespace=block["namespace"])
+        self.assertEqual(len(records), block["tumours"])
+        for slot, record in enumerate(records):
+            self.assertEqual(record["seed"], table[("d1-calibration", "conipher", "anchor", slot, 0)])
+            self.assertNotEqual(record["tumour_id"], g.tumour_id("conipher", "anchor", slot))
+            self.assertIsNone(g.slot_record(self.root, "conipher", "anchor", slot))
+
+    def test_report_regenerates_exactly_from_retained_receipts(self):
+        manifest = g.read(self.root / g.MANIFEST)
+        g.generate_slot(manifest, "conipher", "anchor", 0, root=self.root,
+                        runner=Runner(self.root, ["crash", "branching"]), image_id=self.images.get)
+        text = report.render(self.root)
+        self.assertIn("| CONIPHER family | anchor | — | 1/2 | 1 | — | 2 | 1 | 50.00% |", text)
+        self.assertIn("| Sample purity | 0.3–0.6 |", text)
+        self.assertEqual(report.render(self.root).encode(), text.encode())
 
 
 if __name__ == "__main__":

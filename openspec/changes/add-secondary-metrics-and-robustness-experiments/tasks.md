@@ -17,7 +17,8 @@ Groups 1–3 run on this host using qualification outputs. Group 4 production wo
 
 ## 3. Robustness Code
 
-- [ ] 3.1 Add the `recommended-workflow` mode and the CONIPHER integrated-clustering path (design D4). Verify on one qualification case per tool on emulation.
+- [x] 3.1 Add the `recommended-workflow` mode and the CONIPHER integrated-clustering path (design D4). Verify on one qualification case per tool on emulation.
+  - Verified 2026-12-04 on the archived no-noise case. PhyClone, Pairtree, Orchard and fastBE validated in the first run. The separate CONIPHER retry used the same command, settings and seed with a 3,600-second cap. Inference completed in 1,981.94 seconds, extraction in 0.69 seconds, and the integrated partition hash matched its receipt.
 - [x] 3.2 Implement `scripts/perturb_inputs.py`. Verify determinism and that counts and truth are unchanged.
 - [x] 3.3 Implement effort-multiple and budget variants in the runners. Verify that the run ids and settings hashes differ per level and that fastBE gets one level.
 

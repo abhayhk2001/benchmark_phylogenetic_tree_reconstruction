@@ -10,10 +10,12 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import canonical as c
 import d1_grid as g
+import grid_smoke
 import load_cases as lc
 
 IMAGES = {family: {"tag": f"bench/{g.IMAGES[family]}:test", "image_id": f"sha256:{family}", "redistributable": False}
@@ -162,6 +164,32 @@ class FreshLoaderTests(unittest.TestCase):
             lc.fresh_entry({**self.records["conipher"], "manifest_sha256": "0" * 64}, self.root, self.manifest)
         with self.assertRaisesRegex(ValueError, "only validated"):
             lc.fresh_entry({**self.records["conipher"], "status": "attempts_exhausted"}, self.root, self.manifest)
+
+    def test_grid_smoke_accounts_for_every_job_and_isolates_oracle_inputs(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            lc.load_fresh(self.root, self.root / grid_smoke.CANONICAL)
+        cases = {family: g.case_id(record["tumour_id"]) for family, record in self.records.items()}
+        lock = {"panel_sha256": "fixture", "panels": {"primary_grid": {"families": {
+            family: {"anchor": [case]} for family, case in cases.items()}}}}
+
+        def prepare(target, case, mode, **_):
+            evaluation = target / grid_smoke.CANONICAL / case / "evaluation/evaluation.json"
+            self.assertEqual(evaluation.is_file(), mode == "synthetic-oracle")
+            if case == cases["conipher"] and mode == "estimated-pyclone-vi":
+                raise ValueError("injected preprocessing failure")
+
+        def run(tool, case, mode, phase, root, target):
+            self.assertEqual(phase, grid_smoke.ipp.PHASE)
+            return {"run_dir": str(target.relative_to(root) / tool), "failure_class": "timeout" if tool == "fastbe" else None}
+
+        with patch.object(grid_smoke.panels, "load_lock", return_value=lock), \
+                patch.object(grid_smoke.cb, "export_replicate", side_effect=prepare), \
+                patch.object(grid_smoke.runners, "run_prepared", side_effect=run):
+            ledger, counts = grid_smoke.smoke(self.root)
+        outcomes = [json.loads(line) for line in ledger.read_text().splitlines()]
+        self.assertEqual(counts, {"preprocessing_failure": 5, "timeout": 3, "validated": 12})
+        self.assertEqual(len({(r["case_id"], r["mode"], r["method"]) for r in outcomes}), 20)
+        self.assertNotIn("accuracy", ledger.read_text())
 
 
 if __name__ == "__main__":

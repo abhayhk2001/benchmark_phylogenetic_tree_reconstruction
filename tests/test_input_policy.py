@@ -173,13 +173,12 @@ class PanelTests(unittest.TestCase):
                 with self.subTest(tool=tool):
                     module = importlib.import_module(f"run_{tool}")
                     name = panel.TOOL_PANELS.get(tool, tool)
-                    source = importlib.import_module(f"{name}_panel")
                     path = root / f"manifests/{name}_panel.json"
                     shutil.copyfile(ROOT / path.relative_to(root), path)
                     frozen = panel.frozen_panel(tool, root)
                     effective = {**frozen, "v2_cases": {(case, mode): {}}}
                     error = io.StringIO()
-                    with (patch.object(module, "ROOT", root), patch.object(source, "check"),
+                    with (patch.object(module, "ROOT", root),
                           patch.object(panel, "load_effective", return_value=effective),
                           patch.object(module, "native_host") as host,
                           contextlib.redirect_stderr(error), self.assertRaises(SystemExit) as exc):

@@ -28,7 +28,7 @@ import evaluation_panels
 import phyclone_native as native
 import phyclone_preprocess as prep
 import phyclone_panel
-from run_in_env import checksum_tree, require_local_inputs
+from run_in_env import checksum_tree, require_local_inputs, udocker_backend
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -251,6 +251,8 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
 def native_host():
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
         return False
+    if udocker_backend():  # execution records still gate emulated=false and an amd64 container
+        return True
     proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
     return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
 
@@ -276,14 +278,15 @@ def main(argv=None):
         if args.mode:
             selection += ["--mode", args.mode]
         return amendments_panel.main(["run", "--tool", "phyclone", *selection])
-    panel = json.loads((ROOT / "manifests/phyclone_panel.json").read_text())
-    phyclone_panel.check(panel, ROOT)
     if args.phase == "pilot" and args.input_policy == "v2":
         import input_policy_panel
         try:
             panel = input_policy_panel.load_pilot("phyclone", ROOT, args.case, args.mode)
         except (OSError, ValueError, KeyError) as exc:
             parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
+    else:
+        panel = json.loads((ROOT / "manifests/phyclone_panel.json").read_text())
+        phyclone_panel.check(panel, ROOT)
     if args.phase == "pilot" and not native_host():
         print("Native x86-64 Linux pilot gate is open: this host cannot supply capacity/settings evidence.")
         return 2

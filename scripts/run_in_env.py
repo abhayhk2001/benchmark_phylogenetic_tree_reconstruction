@@ -13,6 +13,13 @@ environment, limits, host/container architecture, emulation, timings, peak RSS,
 exit status, input checksums before/after, and produced artifacts.
 An optional --timeout SECONDS removes the container on expiry and retains partial
 artifacts with exit_reason=timeout. Without it, record fields are unchanged.
+
+BENCH_BACKEND=udocker (course-scope Colab runs; Docker stays the default) runs the
+same pinned image without a Docker daemon. Identity comes from the `docker save`
+archive $BENCH_IMAGE_ARCHIVES/<name>.tar, and the image runs in a udocker container
+named <name>, which is prepared once per runtime. CPUs are pinned with taskset, and
+a timeout kills the whole process group. Memory is not enforced. The record keeps
+the Docker schema and adds `backend` and `limits.enforcement`.
 """
 from __future__ import annotations
 
@@ -25,8 +32,10 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import tarfile
 import time
 import uuid
 from pathlib import Path
@@ -94,6 +103,71 @@ def docker_json(*args) -> object:
                                      text=True).stdout)
 
 
+def udocker_backend() -> bool:
+    """True when the daemonless backend is selected and available (replaces `docker info` host checks)."""
+    return os.environ.get("BENCH_BACKEND") == "udocker" and shutil.which("udocker") is not None
+
+
+UDOCKER_ENFORCEMENT ="taskset+process-group timeout; memory not enforced; inputs checksum-verified"
+
+
+def archive_identity(archive: Path) -> dict:
+    """Return the image identity recorded in a `docker save` archive.
+
+    The image ID is the digest that index.json references. That blob must hash to
+    the digest, which is the check proven against the pinned IDs on 2026-12-07.
+    Architecture and labels come from the config blob named in manifest.json.
+    """
+    with tarfile.open(archive) as tar:
+        def blob(name):
+            return tar.extractfile(name).read()
+        digest = json.loads(blob("index.json"))["manifests"][0]["digest"]
+        algorithm, hexdigest = digest.split(":", 1)
+        if hashlib.new(algorithm, blob(f"blobs/{algorithm}/{hexdigest}")).hexdigest() != hexdigest:
+            raise ValueError(f"{archive}: index blob does not hash to {digest}")
+        config = json.loads(blob(json.loads(blob("manifest.json"))[0]["Config"]))
+    return {"Id": digest, "Architecture": config.get("architecture"),
+            "Config": {"Labels": (config.get("config") or {}).get("Labels") or {}}}
+
+
+def pinned_cores(cpus) -> int:
+    """Declared CPUs, clamped to the host; the record keeps both so a shortfall stays visible."""
+    return max(1, min(math.ceil(float(cpus)), os.cpu_count() or 1))
+
+
+def cpu_model() -> str | None:
+    try:
+        match = re.search(r"^model name\s*:\s*(.+)$", Path("/proc/cpuinfo").read_text(), re.M)
+    except OSError:
+        return None
+    return match.group(1).strip() if match else None
+
+
+def udocker_command(container, cores, env, mounts, workdir, cmd) -> list[str]:
+    """Build the launch command: taskset pins the job to the first `cores` CPUs."""
+    launch = ["taskset", "-c", f"0-{cores - 1}", "udocker"]
+    if os.getuid() == 0:  # Colab runs as root; udocker refuses root without this flag.
+        launch.append("--allow-root")
+    launch += ["run", f"--workdir={workdir}"]
+    launch += [f"--volume={host}:{target}" for host, target in mounts]
+    launch += [f"--env={k}={v}" for k, v in env.items()]
+    return [*launch, container, "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
+
+
+def run_process_group(command, stdout, stderr, timeout):
+    """Run in a new session and kill the whole group on timeout; return (status, timed_out)."""
+    proc = subprocess.Popen(command, stdout=stdout, stderr=stderr, start_new_session=True)
+    try:
+        return proc.wait(timeout=timeout), False
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+        return 124, True
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", required=True, help="image short name (bench/<name>:latest) or full ref")
@@ -132,47 +206,63 @@ def main(argv=None) -> int:
             sys.exit(f"input does not exist: {p}")
     before = checksum_tree(inputs)
 
-    info = docker_json("image", "inspect", image)[0]
-    daemon_arch = ARCH_ALIASES.get(subprocess.run(["docker", "info", "--format", "{{.Architecture}}"],
-                                                  capture_output=True, text=True).stdout.strip(), "unknown")
+    udocker = os.environ.get("BENCH_BACKEND") == "udocker"
+    if udocker:
+        short = image.split("/")[-1].split(":")[0]
+        info = archive_identity(Path(os.environ["BENCH_IMAGE_ARCHIVES"]) / f"{short}.tar")
+        # No daemon: the host itself runs the container, so its arch stands in for the daemon's.
+        daemon_arch = ARCH_ALIASES.get(platform.machine(), platform.machine())
+    else:
+        info = docker_json("image", "inspect", image)[0]
+        daemon_arch = ARCH_ALIASES.get(subprocess.run(["docker", "info", "--format", "{{.Architecture}}"],
+                                                      capture_output=True, text=True).stdout.strip(), "unknown")
     image_arch = ARCH_ALIASES.get(info.get("Architecture", ""), info.get("Architecture"))
     labels = (info.get("Config") or {}).get("Labels") or {}
 
     env = dict(THREAD_ENV)
     if args.seed is not None:
         env["BENCH_SEED"] = str(args.seed)
-    docker_cmd = ["docker", "run", "--rm", "--platform", f"linux/{image_arch}",
-                  "--cpus", args.cpus, "--memory", args.memory, "--memory-swap", args.memory,
-                  "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
-                  "-e", "NUMBA_CACHE_DIR=/tmp/numba", "-e", "MPLCONFIGDIR=/tmp/mpl",
-                  "-v", f"{out_dir}:/out", "-v", f"{meta_dir}:/meta", "-w", args.workdir]
-    container_name = f"bench-timeout-{uuid.uuid4().hex}" if args.timeout is not None else None
-    if container_name:
-        docker_cmd += ["--name", container_name]
-    for p in inputs:
-        docker_cmd += ["-v", f"{p}:/inputs/{p.name}:ro"]
-    for k, v in env.items():
-        docker_cmd += ["-e", f"{k}={v}"]
-    docker_cmd += [image, "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
+    if udocker:
+        # udocker has no read-only bind; input immutability rests on the before/after checksums.
+        container_env = {"HOME": "/tmp", "NUMBA_CACHE_DIR": "/tmp/numba", "MPLCONFIGDIR": "/tmp/mpl", **env}
+        mounts = [(out_dir, "/out"), (meta_dir, "/meta"), *((p, f"/inputs/{p.name}") for p in inputs)]
+        docker_cmd = udocker_command(short, pinned_cores(args.cpus), container_env, mounts, args.workdir, cmd)
+    else:
+        docker_cmd = ["docker", "run", "--rm", "--platform", f"linux/{image_arch}",
+                      "--cpus", args.cpus, "--memory", args.memory, "--memory-swap", args.memory,
+                      "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+                      "-e", "NUMBA_CACHE_DIR=/tmp/numba", "-e", "MPLCONFIGDIR=/tmp/mpl",
+                      "-v", f"{out_dir}:/out", "-v", f"{meta_dir}:/meta", "-w", args.workdir]
+        container_name = f"bench-timeout-{uuid.uuid4().hex}" if args.timeout is not None else None
+        if container_name:
+            docker_cmd += ["--name", container_name]
+        for p in inputs:
+            docker_cmd += ["-v", f"{p}:/inputs/{p.name}:ro"]
+        for k, v in env.items():
+            docker_cmd += ["-e", f"{k}={v}"]
+        docker_cmd += [image, "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
 
     started = now()
     clock_start = time.monotonic()
     timed_out = False
     cleanup_exit_status, cleanup_error = None, None
     with open(meta_dir / "stdout.log", "wb") as so, open(meta_dir / "stderr.log", "wb") as se:
-        try:
-            proc = subprocess.run(docker_cmd, stdout=so, stderr=se, timeout=args.timeout)
-            exit_status = proc.returncode
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            exit_status = 124
-            # Killing the Docker client alone leaves its workload running.
+        if udocker:
+            exit_status, timed_out = run_process_group(docker_cmd, so, se, args.timeout)
+        else:
             try:
-                cleanup = subprocess.run(["docker", "rm", "--force", container_name],
-                                         stdout=so, stderr=se, timeout=30)
-                cleanup_exit_status = cleanup.returncode
-            except (OSError, subprocess.TimeoutExpired) as exc:
-                cleanup_error = str(exc)
+                proc = subprocess.run(docker_cmd, stdout=so, stderr=se, timeout=args.timeout)
+                exit_status = proc.returncode
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                exit_status = 124
+                # Killing the Docker client alone leaves its workload running.
+                try:
+                    cleanup = subprocess.run(["docker", "rm", "--force", container_name],
+                                             stdout=so, stderr=se, timeout=30)
+                    cleanup_exit_status = cleanup.returncode
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    cleanup_error = str(exc)
     ended = now()
 
     after = checksum_tree(inputs)
@@ -213,8 +303,14 @@ def main(argv=None) -> int:
     }
     if args.timeout is not None:
         record["limits"]["timeout_seconds"] = args.timeout
+    if udocker:
+        record["backend"] = "udocker"
+        record["limits"]["enforcement"] = UDOCKER_ENFORCEMENT
+        record["limits"]["cpus_pinned"] = pinned_cores(args.cpus)
+        record["host"].update(cpu_model=cpu_model(), nproc=os.cpu_count())
     if timed_out:
         record["exit_reason"] = "timeout"
+    if timed_out and not udocker:
         record["container_cleanup_exit_status"] = cleanup_exit_status
         if cleanup_error:
             record["container_cleanup_error"] = cleanup_error
