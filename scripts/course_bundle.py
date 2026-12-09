@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import subprocess
 import sys
@@ -41,6 +42,8 @@ EXTRAS = ("runs/conipher_path_parity.json", "envs/src/CONIPHER/inst/extdata/inpu
 IMAGES = ("phyclone", "conipher")
 LOCAL_ONLY = ("pearsim", "fastbe")
 OTHER_TOOL_DIRS = {"fastbe", "morris"}  # per-tool input folders under derived-v2 (morris = Pairtree/Orchard)
+# Docker's shared empty layer: a gzipped tar with no members, often listed more than once.
+EMPTY_LAYER = "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1"
 
 
 def code_files(root):
@@ -104,6 +107,53 @@ def build(root, output, images=True):
     return len(members)
 
 
+def udocker_archive(source, target, architecture="amd64"):
+    """Copy a `docker save` archive into an OCI layout that udocker 1.3 can load.
+
+    udocker's OCI loader cannot follow Docker's nested index (image index -> platform
+    manifest plus attestation manifest), and it moves each layer blob out of the archive,
+    so a layer listed twice stops the load. The copy points index.json straight at the
+    platform manifest and drops repeats of Docker's empty layer, which leaves the
+    filesystem unchanged. Any other repeated layer is refused. Image identity is still
+    checked against the original archive (run_in_env.archive_identity).
+    """
+    with tarfile.open(source) as archive:
+        def blob(digest):
+            return archive.extractfile("blobs/" + digest.replace(":", "/")).read()
+
+        outer = json.loads(archive.extractfile("index.json").read())
+        entry = outer["manifests"][0]
+        if entry["mediaType"] == "application/vnd.oci.image.index.v1+json":
+            nested = json.loads(blob(entry["digest"]))
+            entry = {**next(m for m in nested["manifests"]
+                            if (m.get("platform") or {}).get("architecture") == architecture),
+                     "annotations": outer["manifests"][0].get("annotations", {})}
+        manifest = json.loads(blob(entry["digest"]))
+        layers, seen = [], set()
+        for layer in manifest["layers"]:
+            if layer["digest"] in seen:
+                if layer["digest"] != EMPTY_LAYER:
+                    raise ValueError(f"{source}: non-empty layer listed twice: {layer['digest']}")
+                continue
+            seen.add(layer["digest"])
+            layers.append(layer)
+        extra = {}
+        if len(layers) != len(manifest["layers"]):
+            data = json.dumps({**manifest, "layers": layers}).encode()
+            entry = {**entry, "digest": "sha256:" + hashlib.sha256(data).hexdigest(), "size": len(data)}
+            extra["blobs/" + entry["digest"].replace(":", "/")] = data
+        extra["index.json"] = json.dumps({**outer, "manifests": [entry]}).encode()
+        with tarfile.open(target, "w") as copy:
+            for member in archive:
+                if member.name not in extra:
+                    copy.addfile(member, archive.extractfile(member) if member.isfile() else None)
+            for name, data in extra.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                copy.addfile(info, io.BytesIO(data))
+    return len(layers)
+
+
 def verify(bundle_dir, root):
     """Check an unpacked bundle (on Colab) against its manifest; return the number of files checked."""
     manifest = json.loads((bundle_dir / "bundle_manifest.json").read_text())
@@ -118,11 +168,18 @@ def verify(bundle_dir, root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, required=True, help="bundle directory (outside benchmarking/)")
+    parser.add_argument("--output", type=Path, help="bundle directory (outside benchmarking/)")
     parser.add_argument("--no-images", action="store_true", help="skip docker save")
     parser.add_argument("--verify", type=Path, metavar="CHECKOUT",
                         help="verify an unpacked checkout against OUTPUT's manifest instead of building")
+    parser.add_argument("--udocker-archive", type=Path, nargs=2, metavar=("SOURCE", "TARGET"),
+                        help="(Colab) write a udocker-loadable copy of a docker-save archive")
     args = parser.parse_args(argv)
+    if args.udocker_archive:
+        print(f"wrote {args.udocker_archive[1]} with {udocker_archive(*args.udocker_archive)} layers")
+        return 0
+    if args.output is None:
+        parser.error("--output is required")
     if args.verify:
         print(f"verified {verify(args.output, args.verify.resolve())} files")
         return 0

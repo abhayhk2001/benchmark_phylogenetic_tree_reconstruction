@@ -1,8 +1,13 @@
 """Course bundle allowlist: restricted data never enters the Colab bundle."""
+import hashlib
+import io
+import json
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import course_bundle
@@ -30,6 +35,61 @@ class CourseBundleTests(unittest.TestCase):
             files = course_bundle.data_files(root, cases=("D2-p2_wgs-p2",))
         self.assertEqual(files, ["data/canonical-v2/D2-p2_wgs-p2/case.json",
                                  "data/derived-v2/D2-p2_wgs-p2/m/bundle-1/data.tsv"])
+
+    @staticmethod
+    def docker_save(path, layers):
+        """A docker-save archive in Docker 25+ shape: index -> image index -> amd64 + attestation."""
+        blobs = {}
+
+        def add(data):
+            digest = "sha256:" + hashlib.sha256(data).hexdigest()
+            blobs[digest] = data
+            return {"digest": digest, "size": len(data)}
+
+        config = add(b'{"architecture": "amd64"}')
+        refs = {name: add(name.encode()) for name in set(layers)}
+        manifest = add(json.dumps({"config": config, "layers": [refs[name] for name in layers]}).encode())
+        attestation = add(b'{"layers": []}')
+        image_index = add(json.dumps({"manifests": [
+            {"mediaType": "application/vnd.oci.image.manifest.v1+json", **manifest,
+             "platform": {"architecture": "amd64", "os": "linux"}},
+            {"mediaType": "application/vnd.oci.image.manifest.v1+json", **attestation,
+             "platform": {"architecture": "unknown", "os": "unknown"}}]}).encode())
+        index = json.dumps({"manifests": [{"mediaType": "application/vnd.oci.image.index.v1+json", **image_index,
+                                           "annotations": {"org.opencontainers.image.ref.name": "latest"}}]})
+        with tarfile.open(path, "w") as tar:
+            for name, data in [("index.json", index.encode()), ("oci-layout", b"{}"),
+                               *(("blobs/" + d.replace(":", "/"), b) for d, b in blobs.items())]:
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        return refs
+
+    def test_udocker_archive_flattens_index_and_drops_repeated_empty_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "img.tar", Path(tmp) / "copy.tar"
+            refs = self.docker_save(source, ["base", "app", "empty", "tool", "empty"])
+            # The synthetic "empty" layer stands in for Docker's real empty layer digest.
+            with mock.patch.object(course_bundle, "EMPTY_LAYER", refs["empty"]["digest"]):
+                self.assertEqual(course_bundle.udocker_archive(source, target), 4)
+            with tarfile.open(target) as tar:
+                index = json.loads(tar.extractfile("index.json").read())
+                entry = index["manifests"][0]
+                raw = tar.extractfile("blobs/" + entry["digest"].replace(":", "/")).read()
+                names = tar.getnames()
+        self.assertEqual(entry["mediaType"], "application/vnd.oci.image.manifest.v1+json")
+        self.assertEqual(entry["annotations"], {"org.opencontainers.image.ref.name": "latest"})
+        self.assertEqual("sha256:" + hashlib.sha256(raw).hexdigest(), entry["digest"])
+        self.assertEqual([layer["digest"] for layer in json.loads(raw)["layers"]],
+                         [refs[name]["digest"] for name in ("base", "app", "empty", "tool")])
+        self.assertIn("oci-layout", names)
+
+    def test_udocker_archive_refuses_a_repeated_non_empty_layer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "img.tar"
+            self.docker_save(source, ["base", "app", "app"])
+            with self.assertRaises(ValueError):
+                course_bundle.udocker_archive(source, Path(tmp) / "copy.tar")
 
     def test_allowlist_has_no_d3_cases(self):
         self.assertFalse([case for case in course_bundle.D1_CASES + course_bundle.D2_CASES if case.startswith("D3")])
