@@ -28,7 +28,7 @@ import evaluation_panels
 import phyclone_native as native
 import phyclone_preprocess as prep
 import phyclone_panel
-from run_in_env import checksum_tree, require_local_inputs, udocker_backend
+from run_in_env import checksum_tree, daemonless_backend, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -251,7 +251,7 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
 def native_host():
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
         return False
-    if udocker_backend():  # execution records still gate emulated=false and an amd64 container
+    if daemonless_backend():  # execution records still gate emulated=false and an amd64 container
         return True
     proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
     return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
@@ -265,7 +265,11 @@ def main(argv=None):
     parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
     parser.add_argument("--panel", choices=evaluation_panels.PANEL_NAMES,
                         help="locked evaluation panel (main-benchmark phase only)")
+    parser.add_argument("--seed-bundle", type=int, action="append", default=[],
+                        help="pilot only: run just this seed bundle (repeatable; splits a pilot case into shards)")
     args = parser.parse_args(argv)
+    if args.seed_bundle and args.phase != "pilot":
+        parser.error("--seed-bundle applies to the pilot phase only")
     if args.phase == evaluation_panels.MAIN_PHASE or args.panel:
         return evaluation_panels.runner_main("phyclone", args, parser)
     if args.input_policy is None:
@@ -312,7 +316,9 @@ def main(argv=None):
             if (entry["panel_id"] not in panel["pilot_variants"]["cases"]
                     or args.mode not in (None, "estimated-pyclone-vi")):
                 continue
-            for bundle, chains, effort in itertools.product(panel["pilot_variants"]["seed_bundles"],
+            bundles = [b for b in panel["pilot_variants"]["seed_bundles"]
+                       if not args.seed_bundle or b in args.seed_bundle]
+            for bundle, chains, effort in itertools.product(bundles,
                     panel["pilot_variants"]["num_chains"], panel["pilot_variants"]["iterations"]):
                 results.append(run_case(panel, entry, "estimated-pyclone-vi",
                     {"seed_bundle": bundle, "num_chains": chains, "burnin": effort["burnin"], "num_iters": effort["num_iters"]}, phase="pilot"))

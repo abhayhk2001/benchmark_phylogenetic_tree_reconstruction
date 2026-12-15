@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
 import evaluation_panels
-from run_in_env import THREAD_ENV, checksum_tree, require_local_inputs, udocker_backend
+from run_in_env import THREAD_ENV, checksum_tree, daemonless_backend, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 PINNED_COMMIT = "192a29c4ab078223b91aae5baf67752b2e6ea5db"
@@ -325,7 +325,7 @@ def run_case(panel, job, phase="validation", lock_panel=None, *, replicate_root=
 def native_host():
     if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
         return False
-    if udocker_backend():  # execution records still gate emulated=false and an amd64 container
+    if daemonless_backend():  # execution records still gate emulated=false and an amd64 container
         return True
     proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
     return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
@@ -340,7 +340,11 @@ def main(argv=None):
     parser.add_argument("--input-policy", choices=c.INPUT_POLICIES)
     parser.add_argument("--panel", choices=evaluation_panels.PANEL_NAMES,
                         help="locked evaluation panel (main-benchmark phase only)")
+    parser.add_argument("--seed-bundle", type=int, action="append", default=[],
+                        help="pilot only: run just this seed bundle (repeatable; splits a pilot case into shards)")
     args = parser.parse_args(argv)
+    if args.seed_bundle and args.phase != "pilot":
+        parser.error("--seed-bundle applies to the pilot phase only")
     if args.phase == evaluation_panels.MAIN_PHASE or args.panel:
         return evaluation_panels.runner_main("conipher", args, parser)
     if args.input_policy is None:
@@ -361,7 +365,9 @@ def main(argv=None):
             parser.exit(2, f"v2 pilot input preflight failed: {exc}\n")
     else:
         panel = json.loads((ROOT / "manifests/conipher_panel.json").read_text())
-        conipher_panel.check(panel, ROOT)
+        # check() rebuilds the panel from data/extracted; the parity example reads only extdata.
+        if args.phase != "example-parity":
+            conipher_panel.check(panel, ROOT)
     if args.phase == "example-parity":
         example_parity(panel)
         return 0
@@ -375,7 +381,8 @@ def main(argv=None):
                          for case in args.case):
         parser.error("undeclared CONIPHER case/mode combination")
     jobs = [job for job in jobs if (not args.case or job["case_id"] in args.case)
-            and (not args.mode or job["mode"] == args.mode)]
+            and (not args.mode or job["mode"] == args.mode)
+            and (not args.seed_bundle or job["bundle"] in args.seed_bundle)]
     results = [run_case(panel, job, args.phase) for job in jobs]
     policy_suffix = "_input_policy_v2" if args.input_policy == "v2" else ""
     (ROOT / "runs" / f"conipher_{args.phase}{policy_suffix}_results.json").write_text(json.dumps(results, indent=2) + "\n")

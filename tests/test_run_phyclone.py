@@ -220,6 +220,23 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(runner.CaseFailure, "native x86-64 Linux gate"):
             runner.execute(self.panel, "pilot", run_id, [], record["command"], record["settings"], 1001, 4)
 
+    def test_seed_bundle_filter_runs_only_the_named_pilot_bundles(self):
+        import input_policy_panel
+        panel = {**self.panel, "cases": [{"panel_id": "tiny"}],
+                 "pilot_variants": {"cases": ["tiny"], "seed_bundles": [1, 2, 3], "num_chains": [1, 4],
+                                    "iterations": [{"burnin": 1, "num_iters": 2}]}}
+        (self.root / "runs").mkdir()
+        with mock.patch.object(input_policy_panel, "load_pilot", return_value=panel), \
+                mock.patch.object(runner, "native_host", return_value=True), \
+                mock.patch.object(runner, "run_case", return_value={"failure_class": None}) as run_case:
+            self.assertEqual(runner.main(["pilot", "--case", "tiny", "--seed-bundle", "2"]), 0)
+        self.assertEqual([call.args[3]["seed_bundle"] for call in run_case.call_args_list], [2, 2])
+        self.assertEqual(sorted(call.args[3]["num_chains"] for call in run_case.call_args_list), [1, 4])
+
+    def test_seed_bundle_is_refused_outside_the_pilot(self):
+        with mock.patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit):
+            runner.main(["validation", "--seed-bundle", "1"])
+
 
 if __name__ == "__main__":
     unittest.main()

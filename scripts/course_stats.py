@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Course-scope statistics for the PhyClone and CONIPHER Colab runs.
+"""Course-scope statistics for the PhyClone and CONIPHER daemonless runs (udocker on Colab, Apptainer on the cluster).
 
   python3 -I scripts/course_stats.py score   --root .                 # score validated D1/D2 outcomes
   python3 -I scripts/course_stats.py collect --root . --output OUT    # course_stats.csv + course_tables.md
@@ -8,7 +8,7 @@
 outcome of the two tools, covering pilot variants as well as evaluation runs.
 `collect` writes one CSV row per outcome and four summary tables. Shard
 attribution comes from `runs/course-shards/<shard>-a<attempt>.txt`, one run ID per
-line, written by the notebook when it exports a shard. Both commands read only
+line, written by the notebook or scripts/cluster_course.py when it exports a shard. Both commands read only
 under `runs/` and `data/`. `collect` writes only to --output and never to reports/.
 """
 from __future__ import annotations
@@ -194,7 +194,7 @@ def tables(rows):
                       sum(bool(r["over_6gib"]) for r in g), sum((r["attempts"] or 1) - 1 for r in g),
                       ", ".join(f"{k}={v}" for k, v in sorted(failures.items())) or "none"))
     return "\n".join([
-        "# Course-scope results (Colab, udocker backend; declared deviation, not pilot-gate evidence)\n",
+        "# Course-scope results (daemonless backend: Apptainer on the campus cluster or udocker on Colab; declared deviation, not pilot-gate evidence)\n",
         markdown("Variation stability (synthetic pilot cases)",
                  ("tool", "case", "mode", "setting", "runs", "validated", "distinct trees", "accuracy mean [range]"),
                  stability),

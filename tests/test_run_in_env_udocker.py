@@ -1,8 +1,9 @@
-"""Daemonless (udocker) launch path: identity from a `docker save` archive, record fields, timeouts."""
+"""Daemonless (udocker, apptainer) launch paths: identity from a `docker save` archive, record fields, timeouts."""
 import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -55,7 +56,7 @@ class UdockerTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_case(self, outcome=(0, False), extra=()):
+    def run_case(self, outcome=(0, False), extra=(), backend="udocker", env_extra=None):
         def launch(command, stdout, stderr, timeout):
             self.command, self.timeout = command, timeout
             (self.root / "runs/check/out/partial.txt").write_text("kept\n")
@@ -63,8 +64,9 @@ class UdockerTests(unittest.TestCase):
                 (self.root / "runs/check/meta/time.txt").write_text(TIME_TEXT)
             return outcome
 
-        env = {"BENCH_BACKEND": "udocker", "BENCH_IMAGE_ARCHIVES": str(self.archives)}
-        with mock.patch.object(run_in_env, "ROOT", self.root), mock.patch.dict(os.environ, env), \
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BENCH_")}
+        env.update({"BENCH_BACKEND": backend, "BENCH_IMAGE_ARCHIVES": str(self.archives), **(env_extra or {})})
+        with mock.patch.object(run_in_env, "ROOT", self.root), mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(run_in_env.platform, "machine", return_value="x86_64"), \
                 mock.patch.object(run_in_env, "run_process_group", side_effect=launch), \
                 mock.patch.object(run_in_env.subprocess, "run") as docker:
@@ -93,8 +95,8 @@ class UdockerTests(unittest.TestCase):
         self.assertEqual(record["backend"], "udocker")
         self.assertFalse(record["emulated"])
         self.assertEqual(record["container_arch"], "amd64")
-        self.assertEqual(record["limits"]["enforcement"], run_in_env.UDOCKER_ENFORCEMENT)
-        self.assertEqual(record["limits"]["memory"], "6g")  # declared, recorded, not enforced
+        self.assertEqual(record["daemonless"]["enforcement"], run_in_env.daemonless_enforcement())
+        self.assertEqual(record["limits"], {"cpus": "4", "memory": "6g"})  # Docker keys only; memory not enforced
         self.assertIn("cpu_model", record["host"])
         self.assertEqual(record["peak_rss_kib"], 1234)
         self.assertEqual(self.command[:2], ["taskset", "-c"])
@@ -102,18 +104,49 @@ class UdockerTests(unittest.TestCase):
         self.assertIn("--env=OMP_NUM_THREADS=1", self.command)
         self.assertEqual(self.command[-2:], ["phyclone", "run"])
 
-    def test_cpus_clamped_to_host_and_recorded(self):
-        with mock.patch.object(run_in_env.os, "cpu_count", return_value=2):
+    def test_cpus_clamped_to_allowed_cpuset_and_recorded(self):
+        # A Slurm cpuset need not include CPU 0: pin to the allowed CPUs, never 0-(n-1).
+        with mock.patch.object(run_in_env, "allowed_cpus", return_value=[12, 13]), \
+                mock.patch.object(run_in_env.os, "cpu_count", return_value=64):
             _, record = self.run_case()
         self.assertEqual(record["limits"]["cpus"], "4")
-        self.assertEqual(record["limits"]["cpus_pinned"], 2)
-        self.assertEqual(self.command[:3], ["taskset", "-c", "0-1"])
+        self.assertEqual(record["daemonless"]["cpus_pinned"], 2)
+        self.assertEqual(self.command[:3], ["taskset", "-c", "12,13"])
+        self.assertEqual((record["host"]["nproc"], record["host"]["node_cpus"]), (2, 64))
+
+    def test_allowed_cpus_prefix_used_when_cpuset_is_larger(self):
+        with mock.patch.object(run_in_env, "allowed_cpus", return_value=[3, 5, 7, 9, 11, 13]):
+            _, record = self.run_case()
+        self.assertEqual(self.command[:3], ["taskset", "-c", "3,5,7,9"])
+        self.assertEqual(record["daemonless"]["cpus_pinned"], 4)
+
+    def test_each_run_gets_a_private_tmp_that_is_removed(self):
+        self.run_case()
+        tmp_mounts = [arg for arg in self.command if arg.startswith("--volume=") and arg.endswith(":/tmp")]
+        self.assertEqual(len(tmp_mounts), 1)
+        host_tmp = Path(tmp_mounts[0][len("--volume="):-len(":/tmp")])
+        self.assertIn("bench-tmp-", host_tmp.name)
+        self.assertFalse(host_tmp.exists())
+        self.assertFalse((self.root / "runs/check/tmp").exists())
+
+    def test_slurm_job_records_shard_level_memory_enforcement(self):
+        with mock.patch.dict(os.environ, {"SLURM_JOB_ID": "777", "SLURM_MEM_PER_NODE": "8192"}):
+            _, record = self.run_case()
+        self.assertIn("Slurm job cgroup", record["daemonless"]["enforcement"])
+        self.assertIn("8192 MiB per node", record["daemonless"]["enforcement"])
+        self.assertEqual(record["host"]["slurm_job_id"], "777")
+
+    def test_without_slurm_memory_is_declared_unenforced(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SLURM_")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(run_in_env.daemonless_enforcement(), run_in_env.DAEMONLESS_ENFORCEMENT)
 
     def test_timeout_record_retains_partial_artifacts(self):
         result, record = self.run_case(outcome=(124, True), extra=["--timeout", "5"])
         self.assertEqual(result, 1)
         self.assertEqual(self.timeout, 5.0)
         self.assertEqual(record["exit_reason"], "timeout")
+        self.assertEqual(record["limits"], {"cpus": "4", "memory": "6g", "timeout_seconds": 5})
         self.assertEqual(record["exit_status"], 124)
         self.assertEqual(record["artifacts"], ["partial.txt"])
         self.assertNotIn("container_cleanup_exit_status", record)
@@ -139,12 +172,108 @@ class UdockerTests(unittest.TestCase):
     def test_backend_selection_needs_env_and_binary(self):
         with mock.patch.object(run_in_env.shutil, "which", return_value="/usr/bin/udocker"):
             with mock.patch.dict(os.environ, {"BENCH_BACKEND": "udocker"}):
-                self.assertTrue(run_in_env.udocker_backend())
+                self.assertTrue(run_in_env.daemonless_backend())
             with mock.patch.dict(os.environ, {"BENCH_BACKEND": "docker"}):
-                self.assertFalse(run_in_env.udocker_backend())
+                self.assertFalse(run_in_env.daemonless_backend())
         with mock.patch.object(run_in_env.shutil, "which", return_value=None), \
                 mock.patch.dict(os.environ, {"BENCH_BACKEND": "udocker"}):
-            self.assertFalse(run_in_env.udocker_backend())
+            self.assertFalse(run_in_env.daemonless_backend())
+
+
+
+class ApptainerTests(UdockerTests):
+    """The cluster backend: a SIF built from the pinned archive, bound to it by a sidecar."""
+
+    def setUp(self):
+        super().setUp()
+        self.sif = self.archives / "phyclone.sif"
+        self.sif.write_bytes(b"SIF fixture")
+        self.write_sidecar(self.digest)
+
+    def write_sidecar(self, image_id):
+        stat = self.sif.stat()
+        (self.archives / "phyclone.sif.json").write_text(json.dumps(
+            {"image_id": image_id, "sif_sha256": "f" * 64, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}))
+
+    def run_case(self, outcome=(0, False), extra=(), backend="apptainer", env_extra=None):
+        with mock.patch.object(run_in_env, "apptainer_binary", return_value="/usr/bin/apptainer"):
+            return super().run_case(outcome, extra, backend, env_extra)
+
+    def test_record_keeps_schema_and_declares_backend(self):
+        result, record = self.run_case()
+        self.assertEqual(result, 0)
+        self.assertEqual(record["backend"], "apptainer")
+        self.assertEqual(record["image_id"], self.digest)
+        self.assertEqual(record["image_sif"]["path"], str(self.sif))
+        self.assertFalse(record["emulated"])
+        self.assertIn("read-only", record["daemonless"]["enforcement"])
+        self.assertEqual(set(record["limits"]), {"cpus", "memory"})
+        self.assertEqual(self.command[3:7], ["/usr/bin/apptainer", "exec", "--contain", "--cleanenv"])
+        self.assertIn("--pwd=/out", self.command)
+        self.assertIn(f"--bind={self.input.resolve()}:/inputs/input.tsv:ro", self.command)
+        self.assertIn(f"--bind={(self.root / 'runs/check/out').resolve()}:/out", self.command)
+        self.assertIn("--env=OMP_NUM_THREADS=1", self.command)
+        self.assertFalse(any(arg.startswith("--env=HOME=") for arg in self.command))  # apptainer refuses it
+        self.assertEqual(self.command[self.command.index(str(self.sif)) + 1:][:2], ["/usr/bin/time", "-v"])
+        self.assertEqual(self.command[-2:], ["phyclone", "run"])
+
+    def test_each_run_gets_a_private_tmp_that_is_removed(self):
+        self.run_case()
+        workdirs = [arg for arg in self.command if arg.startswith("--workdir=")]
+        self.assertEqual(len(workdirs), 1)
+        scratch = Path(workdirs[0][len("--workdir="):])
+        self.assertIn("bench-tmp-", scratch.name)
+        self.assertFalse(scratch.exists())
+
+    def test_sif_built_from_another_image_is_refused_before_launch(self):
+        self.write_sidecar("sha256:" + "1" * 64)
+        with self.assertRaisesRegex(ValueError, "not the pinned archive"):
+            self.run_case()
+        self.assertFalse(hasattr(self, "command"))
+
+    def test_sif_changed_after_build_is_refused(self):
+        self.sif.write_bytes(b"a different SIF")
+        with self.assertRaisesRegex(ValueError, "changed after it was built"):
+            self.run_case()
+
+    def test_missing_sif_is_refused(self):
+        self.sif.unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.run_case()
+
+    def test_sif_dir_can_differ_from_archive_dir(self):
+        sifs = self.root / "sif"
+        sifs.mkdir()
+        self.sif = Path(shutil.move(str(self.sif), sifs / "phyclone.sif"))
+        shutil.move(str(self.archives / "phyclone.sif.json"), sifs / "phyclone.sif.json")
+        _, record = self.run_case(env_extra={"BENCH_SIF_DIR": str(sifs)})
+        self.assertEqual(record["image_sif"]["path"], str(self.sif))
+
+    def test_callers_sif_dir_does_not_leak_into_the_fixture(self):
+        with mock.patch.dict(os.environ, {"BENCH_SIF_DIR": str(self.root / "elsewhere")}):
+            _, record = self.run_case()
+        self.assertEqual(record["image_sif"]["path"], str(self.sif))
+
+    def test_without_slurm_memory_is_declared_unenforced(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("SLURM_")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertIn("memory not enforced", run_in_env.daemonless_enforcement("apptainer"))
+            self.assertIn("read-only", run_in_env.daemonless_enforcement("apptainer"))
+
+    def test_backend_selection_needs_env_and_binary(self):
+        with mock.patch.object(run_in_env, "apptainer_binary", return_value="/usr/bin/apptainer"):
+            with mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer"}):
+                self.assertTrue(run_in_env.daemonless_backend())
+            with mock.patch.dict(os.environ, {"BENCH_BACKEND": "docker"}):
+                self.assertFalse(run_in_env.daemonless_backend())
+        with mock.patch.object(run_in_env, "apptainer_binary", return_value=None), \
+                mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer"}):
+            self.assertFalse(run_in_env.daemonless_backend())
+
+    def test_apptainer_binary_falls_back_to_singularity(self):
+        with mock.patch.object(run_in_env.shutil, "which", side_effect=lambda name: "/opt/singularity"
+                               if name == "singularity" else None):
+            self.assertEqual(run_in_env.apptainer_binary(), "/opt/singularity")
 
 
 if __name__ == "__main__":

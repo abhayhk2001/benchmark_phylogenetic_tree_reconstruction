@@ -148,15 +148,17 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse(runner.native_host())
             launch.assert_not_called()
 
-    def test_udocker_backend_passes_host_gate_without_docker_daemon(self):
+    def test_daemonless_backends_pass_host_gate_without_docker_daemon(self):
         import run_in_env
-        with mock.patch.object(runner.platform, "system", return_value="Linux"), \
-                mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
-                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "udocker"}), \
-                mock.patch.object(run_in_env.shutil, "which", return_value="/usr/local/bin/udocker"), \
-                mock.patch.object(runner.subprocess, "run") as launch:
-            self.assertTrue(runner.native_host())
-            launch.assert_not_called()
+        for backend in ("udocker", "apptainer"):
+            with self.subTest(backend=backend), \
+                    mock.patch.object(runner.platform, "system", return_value="Linux"), \
+                    mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
+                    mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": backend}), \
+                    mock.patch.object(run_in_env.shutil, "which", return_value=f"/usr/local/bin/{backend}"), \
+                    mock.patch.object(runner.subprocess, "run") as launch:
+                self.assertTrue(runner.native_host())
+                launch.assert_not_called()
         with mock.patch.object(runner.platform, "system", return_value="Linux"), \
                 mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
                 mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "udocker"}), \
@@ -185,6 +187,22 @@ class RunnerTests(unittest.TestCase):
                 runner.main(["validation", "--case", "tiny", "--mode", "archived-hgsoc-study"])
             self.assertEqual(failure.exception.code, 2)
             run_case.assert_not_called()
+
+    def test_seed_bundle_filter_runs_only_the_named_pilot_bundles(self):
+        import input_policy_panel
+        jobs = [{"case_id": "tiny", "mode": "m", "bundle": b, "n_clusters_to_move": n}
+                for b in (1, 2) for n in (5, 10)]
+        (self.root / "runs").mkdir()
+        with mock.patch.object(input_policy_panel, "load_pilot", return_value={**self.panel, "pilot_variants": jobs}), \
+                mock.patch.object(runner, "native_host", return_value=True), \
+                mock.patch.object(runner, "run_case", return_value={"failure_class": None}) as run_case:
+            self.assertEqual(runner.main(["pilot", "--case", "tiny", "--seed-bundle", "2"]), 0)
+        self.assertEqual([(call.args[1]["bundle"], call.args[1]["n_clusters_to_move"])
+                          for call in run_case.call_args_list], [(2, 5), (2, 10)])
+
+    def test_seed_bundle_is_refused_outside_the_pilot(self):
+        with mock.patch("sys.stderr", new=io.StringIO()), self.assertRaises(SystemExit):
+            runner.main(["validation", "--seed-bundle", "1"])
 
 
 if __name__ == "__main__":
