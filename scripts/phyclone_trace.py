@@ -102,7 +102,8 @@ def export_trace(trace, data, clusters, output, *, chains=None, num_iters=None, 
         for row in frame.to_dict("records"):
             chain_num, iteration = int(row["chain_num"]), int(row["iter"])
             sample_group = chain_groups[f"chain_{chain_num}"]["trees"][f"tree_{iteration}"]
-            reference = fh[sample_group.attrs["tree_group"]].name
+            # Object address, not .name: HDF5 resolves a name by searching the file, once per sample.
+            reference = h5py.h5o.get_info(fh[sample_group.attrs["tree_group"]].id).addr
             if reference not in reference_indices:
                 native = Tree.from_dict(build_tree_dict_from_trace(chain_num, iteration, fh, datapoints))
                 native.relabel_nodes()
