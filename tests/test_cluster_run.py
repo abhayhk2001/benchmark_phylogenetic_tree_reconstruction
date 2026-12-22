@@ -187,6 +187,16 @@ class DriverTests(unittest.TestCase):
             self.run_shard("d3-published-reference", fake_runs())
         self.assertFalse((self.store / "shards").exists())
 
+    def test_d3_store_runs_only_d3_shards_and_score(self):
+        self.mark_d3()
+        for shard in ("eval-D2-p2_wgs-p2", "pilot-phyclone-hard-b1", "session0"):
+            with self.subTest(shard=shard), self.assertRaisesRegex(SystemExit, "D3 store"):
+                self.run_shard(shard, fake_runs())
+        self.assertFalse((self.store / "shards").exists())
+        self.run_shard("d3-published-reference", fake_runs("d3-published-reference-abc"))
+        self.run_shard("score", fake_runs())  # the merge runs in the D3 store too
+        self.assertTrue((self.store / "work/score/runs/d3-published-reference-abc/execution.json").is_file())
+
     def test_d3_bundle_runs_only_in_a_private_store(self):
         self.mark_d3()
         self.store.chmod(0o755)

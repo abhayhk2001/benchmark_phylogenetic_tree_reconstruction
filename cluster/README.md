@@ -5,11 +5,16 @@ checks the SIF against that archive's image ID. The Slurm job cgroup enforces me
 not per run, and each shard checks the CPU-hour budget against its own checkout only. The shard
 lists cover PhyClone and CONIPHER (D1 + D2) and the D3 published reference for now.
 
-**The store is private.** It may hold TRACERx421 (D3) data, which is academic-use only.
-`setup.sh` runs `chmod 700 $STORE` and every task runs with `umask 077`; `cluster_run.py`
-refuses to run a D3 bundle, or build its SIFs, in a store that other users can enter.
-`rsync -a` keeps the Mac's file modes, so the store's 0700 mode is the real control. Check it
-with `stat -c '%a %U' /scratch/ahk8 /scratch/ahk8/phylo-bench`.
+**Two stores.** D1/D2 shards run in `/scratch/ahk8/phylo-bench` from the default bundle, which
+never contains D3. TRACERx421 (D3) data is academic-use only and runs in its own store,
+`/scratch/ahk8/phylo-bench-d3`, from a bundle built with `--d3` (section 5). `cluster_run.py`
+enforces the split: the default store refuses `d3-*` shards, and the D3 store runs only `d3-*`
+shards and `score`, so D3 data never enters the D1/D2 checkouts.
+
+**Stores are private.** `setup.sh` runs `chmod 700 $STORE` and every task runs with
+`umask 077`; `cluster_run.py` refuses to run a D3 bundle, or build its SIFs, in a store that
+other users can enter. `rsync -a` keeps the Mac's file modes, so the store's 0700 mode is the
+real control. Check it with `stat -c '%a %U' /scratch/ahk8 /scratch/ahk8/phylo-bench*`.
 
 Cluster facts: account `ahk8-ic` on partition `IllinoisComputes` (3-day walltime, 40 jobs per
 account, shared). Apptainer is in `/usr/bin`; Python ≥ 3.12 comes from `anaconda3/2024.10`.
@@ -17,7 +22,8 @@ SSH to `icc` needs a Duo login (`ssh -fN icc` keeps a master open).
 
 ## Store layout
 
-`STORE=/scratch/ahk8/phylo-bench` (Lustre, purged after about 30 days without access; never home):
+`STORE=/scratch/ahk8/phylo-bench` (Lustre, purged after about 30 days without access; never home).
+The D3 store `/scratch/ahk8/phylo-bench-d3` has the same layout.
 
 ```
 bundle/           bundle.tar, bundle_manifest.json, images/<image>.tar (the pinned docker-save archives)
@@ -42,13 +48,10 @@ purge removes the SIFs, `cluster_run.py images` rebuilds them from the archives;
 
 ```
 cd benchmarking
-python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle --image-archives ~/phylo-bench-images [--d3]
+python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle --image-archives ~/phylo-bench-images
 ssh icc 'install -d -m 700 /scratch/ahk8/phylo-bench'          # private before any data arrives
 rsync -aP --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= ~/phylo-bench-bundle/ icc:/scratch/ahk8/phylo-bench/bundle/
 ```
-
-`--d3` adds the D3 data the D3 steps read (`data/raw/D3`, the `D3-*` canonical, derived and
-reference trees, `data/d3/`; about 0.9 GB) and the `inspect` archive (0.5 GB).
 
 `--image-archives` copies the phyclone and conipher archives and checks each against
 `envs/<image>/lock/image.json`, so Docker need not be running. Without it the bundle uses
@@ -119,17 +122,6 @@ bash $STORE/src/cluster/submit.sh pilot-phyclone    # 10 shards, 4 CPUs
 $STORE/venv/bin/python -I $STORE/src/scripts/cluster_run.py status --store $STORE
 ```
 
-**D3.** With a `--d3` bundle, `setup.sh` also builds `inspect.sif`. Then:
-
-```
-bash $STORE/src/cluster/submit.sh d3                # 1 shard, 1 CPU: published reference for D3-selected
-```
-
-D3 shard names never carry a case identifier. A D3 shard archive also carries every file under
-`data/` that the shard created or changed (here `data/reference/D3-selected/published_reference/`),
-and the merge restores those files. D3 tool shards wait for the D3 evaluation-panel lock
-(`data/d3/panel_resolution.json`); they are part of the next-tests plan.
-
 **Walltime.** In the PhyClone pilot, inference and summaries are each capped at 3600 s (the
 project's own limit in `manifests/phyclone_panel.json`, not a Slurm one). A 4-job
 `pilot-phyclone` shard can therefore need about 8 h in the worst case; submit that group with
@@ -160,7 +152,44 @@ and `INTERVAL` (300 s).
 
 Each eval and pilot shard scored its own outcomes, and its archive carries
 `runs/evaluation-smoke/`. The merge needs `../runs-cluster/bundle` to point at the bundle the
-shards ran from; for a D3 bundle, `chmod 700 ../runs-cluster` first. It restores every receipt-verified archive, reuses the cached scores (keyed
+shards ran from. It restores every receipt-verified archive, reuses the cached scores (keyed
 by content hashes, not paths) and writes `shard_stats.csv` and `shard_tables.md` to
 `../runs-cluster/stats-score/`. The same merge can run on the cluster as the `score` shard
 (`submit.sh score`).
+
+## 5. D3 in its own store
+
+The D3 store gets its own bundle, venv and SIFs, and its results come home into their own
+private copy, `../runs-cluster-d3/`. The `--d3` bundle adds the D3 data the D3 steps read
+(`data/raw/D3`, the `D3-*` canonical, derived and reference trees, `data/d3/`; about 0.9 GB) and
+the `inspect` archive (0.5 GB) to the default contents.
+
+```
+# Mac
+python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle-d3 --image-archives ~/phylo-bench-images --d3
+ssh icc 'install -d -m 700 /scratch/ahk8/phylo-bench-d3'       # private before any D3 data arrives
+rsync -aP --chmod=Du=rwx,Dgo=,Fu=rw,Fgo= ~/phylo-bench-bundle-d3/ icc:/scratch/ahk8/phylo-bench-d3/bundle/
+
+# Cluster (as in section 2, with the D3 store); setup.sh also builds inspect.sif
+export STORE=/scratch/ahk8/phylo-bench-d3
+mkdir -p $STORE/src && tar -xf $STORE/bundle/bundle.tar -C $STORE/src cluster scripts requirements-host.txt
+MODULES="anaconda3/2024.10" bash $STORE/src/cluster/setup.sh
+PARTITION=IllinoisComputes ACCOUNT=ahk8-ic bash $STORE/src/cluster/submit.sh d3   # job name phylo-bench-d3
+
+# Mac: sync and merge into the private D3 copy
+REMOTE=/scratch/ahk8/phylo-bench-d3 JOB_NAME=phylo-bench-d3 LOCAL="$PWD/../runs-cluster-d3" bash cluster/sync.sh
+ln -s ~/phylo-bench-bundle-d3 ../runs-cluster-d3/bundle
+python3 -I scripts/cluster_run.py run --shard score --store ../runs-cluster-d3
+```
+
+The `d3` group has one shard, `d3-published-reference` (1 CPU): the published tree for
+`D3-selected`, extracted in the `inspect` image. It is also the D3 canary: it exercises
+`inspect.sif`, the raw-D3 hash check against `reports/acquisition_inventory.tsv` and the 300 s
+timeout. D3 shard names never carry a case identifier. A D3 shard archive also carries every file
+under `data/` that the shard created or changed (here
+`data/reference/D3-selected/published_reference/`), and the merge restores those files.
+`sync.sh` creates `../runs-cluster-d3/` with mode 0700 (it runs with `umask 077`); the merge
+refuses the D3 copy if other users can enter it. `shard_tables.md` covers D1/D2 only.
+
+Next in this store (next-tests plan): shards for the frozen `D3-selected` validation outcomes,
+then the D3 evaluation panel once `data/d3/panel_resolution.json` is locked.

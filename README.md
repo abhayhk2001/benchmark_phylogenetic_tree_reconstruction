@@ -89,8 +89,8 @@ rsync -aP ~/phylo-bench-bundle/ icc:/scratch/ahk8/phylo-bench/bundle/   # the cl
 
 The bundle holds the tracked code, an explicit D1/D2 case allowlist and the phyclone and
 conipher archives. It never carries pearsim or fastBE data or images, and every image
-must be labelled redistributable. D3 enters only with `--d3` (see the D3 section below);
-without it any D3 path is refused. On the cluster, `cluster/setup.sh` builds a SIF from each archive, and
+must be labelled redistributable. D3 enters only with `--d3`, into its own store (see the
+D3 section below); without it any D3 path is refused. On the cluster, `cluster/setup.sh` builds a SIF from each archive, and
 `cluster/submit.sh` submits Slurm arrays of shards; see [cluster/README.md](cluster/README.md).
 The shard lists cover PhyClone and CONIPHER for now.
 
@@ -414,14 +414,17 @@ resolution file stay under ignored local paths. The published reference
 (`reference_pairs.py --published`, in the `inspect` image) runs on the cluster as the `d3`
 shard. `load_d3.py` and `d3_audit.sh` also use `inspect`; their outputs are already in
 `data/` and `reports/`, and rerunning them on the cluster would need shards of their own
-(`d3_audit.sh` writes to `reports/`, which no shard carries home). Build the bundle with `--d3` to add the raw D3 sources, the D3
-canonical, derived and reference trees, `data/d3/` and the `inspect` archive. Upload it
-only into a private store (`chmod 700`); `cluster_run.py` refuses a D3 bundle in any other
-store. The `d3` shard group runs the published-reference extraction for `D3-selected`;
-its pair table under `data/reference/` comes home in the shard archive. Shards for the
-frozen `D3-selected` validation outcomes come with the validation shard groups; the D3
-evaluation panel waits for its lock. Merging a D3 run on the Mac needs
-`chmod 700 ../runs-cluster` too. `shard_stats.py` tables cover D1 and D2 only.
+(`d3_audit.sh` writes to `reports/`, which no shard carries home).
+
+D3 runs in its own private cluster store, `/scratch/ahk8/phylo-bench-d3`, from a bundle built
+with `--d3`: the raw D3 sources, the D3 canonical, derived and reference trees, `data/d3/` and
+the `inspect` archive. Its results come home into `../runs-cluster-d3/`. `cluster_run.py`
+refuses a D3 bundle in a store other users can enter, refuses `d3-*` shards in the default
+store, and runs only `d3-*` shards and `score` in the D3 store. The `d3` shard group runs the
+published-reference extraction for `D3-selected`; its pair table under `data/reference/` comes
+home in the shard archive. Shards for the frozen `D3-selected` validation outcomes come with
+the validation shard groups; the D3 evaluation panel waits for its lock. `shard_stats.py`
+tables cover D1 and D2 only. [D3 on the cluster](cluster/README.md#5-d3-in-its-own-store)
 [D3 cohort loading report](reports/d3_cohort_loading.md)
 
 `biopsy_subsets.py` draws reproducible subsets from a declared case and size.
@@ -448,8 +451,8 @@ scoring, a workflow figure, and a method table on CC BY 4.0 inputs.
 
 - **TRACERx421 (D3)** data from Zenodo 7822002/7683605 is academic-use only. Keep it under `data/`
   and never commit or redistribute it, or tables derived from it. For cluster runs it may be copied,
-  through `cluster_bundle.py --d3` only, into the private (mode 0700) cluster store and back into the
-  private `../runs-cluster/`. Reports contain only aggregate counts and column names.
+  through `cluster_bundle.py --d3` only, into the private (mode 0700) D3 cluster store
+  `/scratch/ahk8/phylo-bench-d3` and back into the private `../runs-cluster-d3/`. Reports contain only aggregate counts and column names.
 - **Zenodo 15065504 (D1/D2)** is CC BY 4.0 and may be redistributed with attribution.
 - **fastBE** (no stated licence) and **pearsim** (no licence file): the `fastbe` and `pearsim` images
   are local-only. Do not push them to a registry or distribute them until permission is confirmed.

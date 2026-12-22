@@ -28,9 +28,10 @@ than its checkout), so outputs written outside runs/ come home; restore merges t
 shards export runs/ only (their scoring may rebuild reference tables under data/, which the
 merge rebuilds the same way).
 
-D3: the `d3` group runs only from a bundle built with `cluster_bundle.py --d3`, and any D3
-bundle runs only in a private STORE (no group or other access; `chmod 700 STORE`). D3 shard
-names never carry a case identifier.
+D3 has its own store: a bundle built with `cluster_bundle.py --d3` goes into a separate, private
+STORE (no group or other access; `chmod 700 STORE`), e.g. /scratch/ahk8/phylo-bench-d3. That
+store runs only `d3-*` shards and `score`, and the default store refuses `d3-*` shards, so D3
+data never enters the D1/D2 checkouts. D3 shard names never carry a case identifier.
 
 A shard's checkout persists across attempts. An attempt cut off by the walltime is
 resubmitted: the next attempt moves partial run dirs (no execution.json) aside, and the
@@ -328,8 +329,11 @@ def execute(command, cwd, env):
 def run_shard(store, shard, attempt=None):
     store = store.resolve()
     require_private(store)
-    if shard.startswith("d3-") and not bundle_manifest(store).get("d3"):
-        raise SystemExit(f"{shard} needs a bundle built with `cluster_bundle.py --d3`")
+    d3_store = bool(bundle_manifest(store).get("d3"))
+    if shard.startswith("d3-") and not d3_store:
+        raise SystemExit(f"{shard} needs the D3 store (a bundle built with `cluster_bundle.py --d3`)")
+    if d3_store and not (shard.startswith("d3-") or shard == "score"):
+        raise SystemExit(f"{store} is a D3 store: it runs only d3-* shards and score; run {shard} from the default store")
     if (store / "work" / shard / LEGACY_MARKER).exists():  # refuse before writing anything into the store
         raise SystemExit(f"{store / 'work' / shard} is a course-era checkout (tag course-final reads it); "
                          "use a new STORE")

@@ -8,6 +8,8 @@
 # Settings (env, with defaults):
 #   HOST=icc  CLUSTER_USER=ahk8  REMOTE=/scratch/$CLUSTER_USER/phylo-bench  JOB_NAME=phylo-bench
 #   LOCAL=<parent of benchmarking/>/runs-cluster  INTERVAL=300 (seconds between passes)
+# The D3 store syncs separately into its own private copy:
+#   REMOTE=/scratch/ahk8/phylo-bench-d3 JOB_NAME=phylo-bench-d3 LOCAL=<parent>/runs-cluster-d3 bash cluster/sync.sh
 set -euo pipefail
 umask 077  # copies may hold D3 shard outputs
 HOST=${HOST:-icc}
