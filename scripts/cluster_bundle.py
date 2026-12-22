@@ -15,8 +15,15 @@ from `docker save`, which needs the image loaded in Docker (e.g. just built).
 Only the bundle's own images are copied: pearsim and fastBE never leave the Mac.
 
 Code comes from git's tracked and unignored files, so ignored data never rides along.
-Data comes only from the case allowlist below. Every path is checked: nothing may
-name a D3 case, and no data or image path may name pearsim or fastBE (both local-only).
+Data comes only from the case allowlist below. Every path is checked: no data or image
+path may name pearsim or fastBE (both local-only), and every image must carry the label
+bench.redistributable=true.
+
+D3 (TRACERx421, academic-use only) enters only with --d3: the raw D3 sources, the D3
+canonical/derived/reference trees and data/d3/, plus the inspect image that loads and
+extracts D3. Upload such a bundle only into a private store (mode 0700); cluster_run.py
+refuses to run it otherwise. Without --d3 any D3 data path is refused, and tracked code
+may never name a D3 path in either case.
 """
 from __future__ import annotations
 
@@ -46,6 +53,10 @@ CASE_ROOTS = ("data/canonical-v2", "data/derived-v2", "data/reference")
 EXTRAS = ("runs/conipher_path_parity.json", "envs/src/CONIPHER/inst/extdata/input_table.tsv",
           "envs/src/PhyClone/examples/data")
 IMAGES = ("phyclone", "conipher")
+# --d3 only: raw sources and folders read by load_d3, d3_audit, reference_pairs --published and the D3 panel.
+D3_ROOTS = ("data/raw/D3", "data/d3")
+D3_CASE_ROOTS = ("data/canonical", "data/derived", "data/reference", "data/canonical-v2", "data/derived-v2")
+D3_IMAGES = ("inspect",)
 LOCAL_ONLY = ("pearsim", "fastbe")
 OTHER_TOOL_DIRS = {"fastbe", "morris"}  # per-tool input folders under derived-v2 (morris = Pairtree/Orchard)
 # Docker's shared empty layer: a gzipped tar with no members, often listed more than once.
@@ -72,11 +83,37 @@ def data_files(root, cases=D1_CASES + D2_CASES):
     return [p.relative_to(root).as_posix() for p in sorted(files)]
 
 
-def refuse_restricted(code, data):
-    """D3 must appear nowhere; pearsim/fastBE must not appear in data (their code is ours to ship)."""
-    for name in code + data:
-        if "D3-" in name:
-            raise ValueError(f"restricted D3 path in bundle: {name}")
+def d3_files(root):
+    """The D3 data a cluster D3 run reads; per-tool folders for out-of-scope tools stay behind."""
+    files = []
+    for base in D3_ROOTS:
+        files += [p for p in (root / base).rglob("*") if p.is_file()]
+    for base in D3_CASE_ROOTS:
+        for entry in sorted((root / base).glob("D3-*")):
+            found = [entry] if entry.is_file() else [p for p in entry.rglob("*") if p.is_file()]
+            files += [p for p in found if not OTHER_TOOL_DIRS & set(p.relative_to(root).parts)]
+    return [p.relative_to(root).as_posix() for p in sorted(files)]
+
+
+def names_d3(name):
+    parts = Path(name).parts
+    return "D3-" in name or any(part in ("D3", "d3") for part in parts)
+
+
+def allowed_d3(name):
+    parts = Path(name).parts
+    return (any(name.startswith(base + "/") for base in D3_ROOTS)
+            or (len(parts) > 2 and "/".join(parts[:2]) in D3_CASE_ROOTS and parts[2].startswith("D3-")))
+
+
+def refuse_restricted(code, data, d3=False):
+    """Code never names D3; D3 data only with --d3 and only under its roots; pearsim/fastBE never in data."""
+    for name in code:
+        if names_d3(name):
+            raise ValueError(f"restricted D3 path in bundle code: {name}")
+    for name in data:
+        if names_d3(name) and not (d3 and allowed_d3(name)):
+            raise ValueError(f"restricted D3 path in bundle data: {name}")
     for name in data:
         if any(word in name.lower() for word in LOCAL_ONLY):
             raise ValueError(f"local-only tool path in bundle data: {name}")
@@ -94,35 +131,41 @@ def pinned_image_id(root, image):
     return json.loads((root / "envs" / image / "lock/image.json").read_text())["image_id"]
 
 
-def add_image(root, image, archive, source=None):
+def add_image(root, image, archive, source=None, allowed=IMAGES):
     """Write images/<image>.tar from `docker save` or from an archive folder; refuse anything not pinned."""
-    if image in LOCAL_ONLY or image not in IMAGES:
+    if image in LOCAL_ONLY or image not in allowed:
         raise ValueError(f"{image} may not enter the bundle")
     if source is None:
         subprocess.run(["docker", "save", f"bench/{image}:latest", "-o", str(archive)], check=True)
     else:
         shutil.copyfile(source / f"{image}.tar", archive)
     pinned = pinned_image_id(root, image)
-    if run_in_env.archive_identity(archive)["Id"] != pinned:  # catch a stale image before upload
+    identity = run_in_env.archive_identity(archive)
+    if identity["Id"] != pinned:  # catch a stale image before upload
         archive.unlink()
         raise ValueError(f"{archive.name} is not the pinned {image} image {pinned}")
+    if identity["Config"]["Labels"].get("bench.redistributable") != "true":  # licence guard by label, not by name
+        archive.unlink()
+        raise ValueError(f"{image} is not labelled bench.redistributable=true and may not enter the bundle")
     return sha256(archive)
 
 
-def build(root, output, images=True, image_archives=None):
-    code, data = code_files(root), data_files(root)
-    refuse_restricted(code, data)
+def build(root, output, images=True, image_archives=None, d3=False):
+    code, data = code_files(root), data_files(root) + (d3_files(root) if d3 else [])
+    refuse_restricted(code, data, d3=d3)
     output.mkdir(parents=True, exist_ok=True)
     members = sorted(set(code + data))
-    manifest = {"cases": list(D1_CASES + D2_CASES), "files": {name: sha256(root / name) for name in members},
-                "images": {}}
+    manifest = {"cases": list(D1_CASES + D2_CASES), "d3": d3,
+                "files": {name: sha256(root / name) for name in members}, "images": {}}
+    wanted = IMAGES + (D3_IMAGES if d3 else ())
     with tarfile.open(output / "bundle.tar", "w") as tar:
         for name in members:
             tar.add(root / name, arcname=name, recursive=False)
     if images:
         (output / "images").mkdir(exist_ok=True)
-        for image in IMAGES:
-            manifest["images"][image] = add_image(root, image, output / "images" / f"{image}.tar", image_archives)
+        for image in wanted:
+            manifest["images"][image] = add_image(root, image, output / "images" / f"{image}.tar", image_archives,
+                                                  allowed=wanted)
     (output / "bundle_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return len(members)
 
@@ -194,6 +237,8 @@ def main(argv=None):
     images.add_argument("--no-images", action="store_true", help="bundle code and data only")
     images.add_argument("--image-archives", type=Path, metavar="DIR",
                         help="copy <name>.tar from DIR (checked against the locks) instead of `docker save`")
+    parser.add_argument("--d3", action="store_true",
+                        help="also bundle the restricted D3 data and the inspect image (private store only)")
     parser.add_argument("--verify", type=Path, metavar="CHECKOUT",
                         help="verify an unpacked checkout against OUTPUT's manifest instead of building")
     args = parser.parse_args(argv)
@@ -204,7 +249,7 @@ def main(argv=None):
         return 0
     if args.output.resolve().is_relative_to(ROOT):
         parser.error("write the bundle outside the benchmarking checkout")
-    count = build(ROOT, args.output, images=not args.no_images, image_archives=args.image_archives)
+    count = build(ROOT, args.output, images=not args.no_images, image_archives=args.image_archives, d3=args.d3)
     print(f"bundled {count} files into {args.output}")
     return 0
 

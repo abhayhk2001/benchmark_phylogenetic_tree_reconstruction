@@ -53,10 +53,17 @@ class CatalogueTests(unittest.TestCase):
         evals = cluster_run.shards("eval")
         self.assertEqual(len(evals), 14)  # 8 D1 + 6 D2: the Pairtree-sim cases have no v2 outcomes
         self.assertFalse(any("Pairtree-sim" in shard for shard in evals))
+        # D3 shard names never carry a case identifier (they reach list files, receipts and logs).
         self.assertFalse(any("D3-" in shard for shard in cluster_run.shards()))
+        self.assertEqual(cluster_run.shards("d3"), ["d3-published-reference"])
         self.assertEqual(len(cluster_run.shards("pilot-phyclone")), 10)
         self.assertEqual(len(cluster_run.shards("pilot-conipher")), 10)
-        self.assertEqual(len(cluster_run.shards()), 1 + 14 + 20 + 1)
+        self.assertEqual(len(cluster_run.shards()), 1 + 14 + 20 + 1 + 1)
+
+    def test_d3_shard_extracts_the_published_reference(self):
+        command = cluster_run.commands("d3-published-reference", 1, python="py")
+        self.assertEqual(command, [["py", "-I", "scripts/reference_pairs.py", "--canonical-root", "data/canonical",
+                                    "--case", "D3-selected", "--published"]])
 
     def test_every_eval_case_has_v2_outcomes_for_both_tools(self):
         # input_policy_panel.py refuses an undeclared case, and the shard would still get a receipt.
@@ -170,6 +177,43 @@ class DriverTests(unittest.TestCase):
             handle.write(b"\0")
         with self.assertRaisesRegex(ValueError, "does not match its receipt"):
             self.run_shard("score", fake_runs())
+
+    def mark_d3(self):
+        path = self.store / "bundle/bundle_manifest.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "d3": True}))
+
+    def test_d3_shard_needs_a_d3_bundle(self):
+        with self.assertRaisesRegex(SystemExit, "--d3"):
+            self.run_shard("d3-published-reference", fake_runs())
+        self.assertFalse((self.store / "shards").exists())
+
+    def test_d3_bundle_runs_only_in_a_private_store(self):
+        self.mark_d3()
+        self.store.chmod(0o755)
+        with self.assertRaisesRegex(SystemExit, "chmod 700"):
+            self.run_shard("d3-published-reference", fake_runs())
+        with mock.patch("sys.stderr"), self.assertRaisesRegex(SystemExit, "chmod 700"):
+            cluster_run.main(["images", "--store", str(self.store)])
+        self.assertFalse((self.store / "shards").exists())
+        self.store.chmod(0o700)
+        self.assertEqual(self.run_shard("d3-published-reference", fake_runs("d3-published-reference-abc")), 0)
+
+    def test_outputs_written_under_data_are_exported_and_merged(self):
+        def execute(command, cwd, env):
+            target = cwd / "data/reference/D3-selected/published_reference/metadata.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("{}")
+            return fake_runs("d3-published-reference-abc")(command, cwd, env)
+        self.mark_d3()
+        self.run_shard("d3-published-reference", execute)
+        receipt = json.loads((self.store / "shards/d3-published-reference-a1.receipt.json").read_text())
+        self.assertEqual(receipt["data_files"], 1)  # the unchanged bundle file data/case.tsv stays out
+        with tarfile.open(self.store / "shards/d3-published-reference-a1.tar") as tar:
+            names = tar.getnames()
+        self.assertIn("data/reference/D3-selected/published_reference/metadata.json", names)
+        self.assertNotIn("data/case.tsv", names)
+        self.run_shard("score", fake_runs())
+        self.assertTrue((self.store / "work/score/data/reference/D3-selected/published_reference/metadata.json").is_file())
 
     def test_checkout_never_deletes_a_course_era_checkout(self):
         work = self.store / "work/score"
@@ -308,9 +352,17 @@ class ImageBuildTests(unittest.TestCase):
             return mock.Mock(returncode=0)
         return run
 
-    def build(self, **kwargs):
+    def build(self, images=("phyclone",), **kwargs):
         with mock.patch.object(cluster_run.subprocess, "run", side_effect=self.fake_apptainer(**kwargs)):
-            return cluster_run.build_images(self.store, images=("phyclone",))
+            return cluster_run.build_images(self.store, images=images)
+
+    def test_default_builds_every_image_the_bundle_carries(self):
+        write_archive(self.store / "bundle/images/inspect.tar")
+        (self.store / "bundle/bundle_manifest.json").write_text(json.dumps(
+            {"d3": True, "images": {"phyclone": "x", "inspect": "y"}}))
+        self.build(images=None)
+        built = sorted(Path(c[3]).name for c in self.calls if c[1] == "build")
+        self.assertEqual(built, ["inspect.sif", "phyclone.sif"])
 
     def test_build_writes_a_sidecar_that_the_launcher_accepts_and_is_not_repeated(self):
         self.build()

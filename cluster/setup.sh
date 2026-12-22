@@ -15,6 +15,8 @@
 #                 $STORE/bundle/images, each with a sidecar that run_in_env.py checks
 set -euo pipefail
 : "${STORE:?set STORE to the cluster store, e.g. /scratch/\$USER/phylo-bench}"
+umask 077              # the store may hold D3 (academic-use only): nothing in it is readable by others
+chmod 700 "$STORE"     # the real control: other users cannot enter the store at all
 SRC="$STORE/src"
 if [ -n "${MODULES:-}" ]; then
   echo "$MODULES" > "$STORE/modules"

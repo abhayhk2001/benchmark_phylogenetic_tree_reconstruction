@@ -88,8 +88,9 @@ rsync -aP ~/phylo-bench-bundle/ icc:/scratch/ahk8/phylo-bench/bundle/   # the cl
 ```
 
 The bundle holds the tracked code, an explicit D1/D2 case allowlist and the phyclone and
-conipher archives. It refuses any D3 path and never carries pearsim or fastBE data or
-images. On the cluster, `cluster/setup.sh` builds a SIF from each archive, and
+conipher archives. It never carries pearsim or fastBE data or images, and every image
+must be labelled redistributable. D3 enters only with `--d3` (see the D3 section below);
+without it any D3 path is refused. On the cluster, `cluster/setup.sh` builds a SIF from each archive, and
 `cluster/submit.sh` submits Slurm arrays of shards; see [cluster/README.md](cluster/README.md).
 The shard lists cover PhyClone and CONIPHER for now.
 
@@ -409,9 +410,15 @@ python3 -I scripts/reference_pairs.py --canonical-root data/canonical --case D3-
 
 The cohort loader reproduced the eligibility audit. Its report contains aggregate
 eligibility counts. D3 canonical cases, pair references, and the case-key
-resolution file stay under ignored local paths. The `--published` reference runs
-the `inspect` image through `run_in_env.py`, so it needs the Apptainer backend; the
-cluster bundle refuses D3 paths, so where D3 runs is still to be decided.
+resolution file stay under ignored local paths. The steps that use the `inspect` image
+(`load_d3.py`, `d3_audit.sh`, `reference_pairs.py --published`) run on the cluster like
+every other tool. Build the bundle with `--d3` to add the raw D3 sources, the D3
+canonical, derived and reference trees, `data/d3/` and the `inspect` archive. Upload it
+only into a private store (`chmod 700`); `cluster_run.py` refuses a D3 bundle in any other
+store. The `d3` shard group runs the published-reference extraction for `D3-selected`;
+its pair table under `data/reference/` comes home in the shard archive. D3 tool shards
+wait for the D3 evaluation-panel lock. Merging a D3 run on the Mac needs
+`chmod 700 ../runs-cluster` too. `shard_stats.py` tables cover D1 and D2 only.
 [D3 cohort loading report](reports/d3_cohort_loading.md)
 
 `biopsy_subsets.py` draws reproducible subsets from a declared case and size.
@@ -437,8 +444,9 @@ scoring, a workflow figure, and a method table on CC BY 4.0 inputs.
 ## Restrictions
 
 - **TRACERx421 (D3)** data from Zenodo 7822002/7683605 is academic-use only. Keep it under `data/`
-  and never commit or redistribute it, or tables derived from it. Reports contain only aggregate
-  counts and column names.
+  and never commit or redistribute it, or tables derived from it. For cluster runs it may be copied,
+  through `cluster_bundle.py --d3` only, into the private (mode 0700) cluster store and back into the
+  private `../runs-cluster/`. Reports contain only aggregate counts and column names.
 - **Zenodo 15065504 (D1/D2)** is CC BY 4.0 and may be redistributed with attribution.
 - **fastBE** (no stated licence) and **pearsim** (no licence file): the `fastbe` and `pearsim` images
   are local-only. Do not push them to a registry or distribute them until permission is confirmed.

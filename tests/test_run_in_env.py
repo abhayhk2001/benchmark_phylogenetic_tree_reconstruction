@@ -29,9 +29,9 @@ LABELS = {"bench.tool": "phyclone", "org.opencontainers.image.revision": "abc123
           "bench.redistributable": "true"}
 
 
-def write_archive(path, *, tamper=False):
+def write_archive(path, *, tamper=False, labels=LABELS):
     """A minimal `docker save` OCI archive: index.json -> index blob; manifest.json -> config blob."""
-    config = json.dumps({"architecture": "amd64", "config": {"Labels": LABELS}}).encode()
+    config = json.dumps({"architecture": "amd64", "config": {"Labels": labels}}).encode()
     config_name = f"blobs/sha256/{hashlib.sha256(config).hexdigest()}"
     index_blob = json.dumps({"manifests": [{"digest": "sha256:" + "0" * 64}]}).encode()
     digest = hashlib.sha256(index_blob).hexdigest()

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Submit every shard in GROUP that has no current receipt, as one Slurm array.
 #   STORE=... PARTITION=... [ACCOUNT=...] [WALLTIME=04:00:00] [MAX_PARALLEL=16] \
-#     [SHARDS="shard ..."] bash "$STORE/src/cluster/submit.sh" session0|eval|pilot-conipher|pilot-phyclone|score [sbatch args]
+#     [SHARDS="shard ..."] bash "$STORE/src/cluster/submit.sh" session0|eval|pilot-conipher|pilot-phyclone|d3|score [sbatch args]
 # GROUP sets the CPUs. SHARDS, if given, replaces the pending list (use it for the canary).
 # Rerunning the same command resubmits the unfinished shards: a new attempt resumes in the
 # shard's checkout. Check `squeue -u $USER` first, because a shard that is still running

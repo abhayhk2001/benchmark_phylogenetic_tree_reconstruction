@@ -14,14 +14,43 @@ import cluster_bundle
 
 
 class ClusterBundleTests(unittest.TestCase):
-    def test_rejects_d3_anywhere_and_local_only_tools_in_data(self):
+    def test_default_bundle_refuses_d3_and_local_only_tools_in_data(self):
         for code, data in ((["scripts/x.py"], ["data/canonical-v2/D3-abc/case.json"]),
+                           ([], ["data/raw/D3/20221109_TRACERx421_mutation_table.fst"]),
+                           ([], ["data/d3/panel_resolution.json"]),
                            (["tests/fixtures/D3-abc.json"], []),
                            ([], ["data/derived-v2/D1-x/mode/bundle-1/fastbe/artifact.json"]),
                            ([], ["data/generated/pearsim/slot.json"])):
             with self.subTest(code=code, data=data), self.assertRaises(ValueError):
                 cluster_bundle.refuse_restricted(code, data)
-        cluster_bundle.refuse_restricted(["scripts/run_fastbe.py"], ["data/canonical-v2/D2-p2_wgs-p2/case.json"])
+        cluster_bundle.refuse_restricted(["scripts/run_fastbe.py", "scripts/load_d3.py"],
+                                         ["data/canonical-v2/D2-p2_wgs-p2/case.json"])
+
+    def test_d3_opt_in_admits_only_the_d3_roots(self):
+        allowed = ["data/raw/D3/20221109_TRACERx421_phylogenetic_trees.rds", "data/d3/panel_resolution.json",
+                   "data/canonical/D3-selected/metadata.json", "data/canonical/D3-selection.json",
+                   "data/canonical-v2/D3-abc/metadata.json", "data/reference/D3-selected/truth/pairs.tsv.gz"]
+        cluster_bundle.refuse_restricted([], allowed, d3=True)
+        for code, data in ((["tests/fixtures/D3-abc.json"], []),          # code never names D3
+                           ([], ["data/extracted/D3/figurecode/x.R"]),    # no consumer: not a D3 root
+                           ([], ["runs/d3-audit/D3-x/out.json"]),
+                           ([], ["data/derived/D3-selected/m/bundle-1/fastbe/in.tsv"])):
+            with self.subTest(code=code, data=data), self.assertRaises(ValueError):
+                cluster_bundle.refuse_restricted(code, data, d3=True)
+
+    def test_d3_files_follow_the_consumer_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("data/raw/D3/trees.rds", "data/extracted/D3/figurecode/x.R", "data/canonical/D3-selection.json",
+                         "data/canonical/D3-selected/metadata.json", "data/canonical/D2-p2_wgs-p2/metadata.json",
+                         "data/derived/D3-selected/m/bundle-1/data.tsv", "data/derived/D3-selected/m/bundle-1/fastbe/in.tsv",
+                         "data/derived/D3-selected/m/bundle-1/morris/in.ssm", "data/canonical-v2/D3-abc/metadata.json"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("x")
+            files = cluster_bundle.d3_files(root)
+        self.assertEqual(sorted(files), ["data/canonical-v2/D3-abc/metadata.json", "data/canonical/D3-selected/metadata.json",
+                                 "data/canonical/D3-selection.json", "data/derived/D3-selected/m/bundle-1/data.tsv",
+                                 "data/raw/D3/trees.rds"])
 
     def test_data_files_follow_case_allowlist_and_skip_other_tool_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -110,7 +139,22 @@ class ClusterBundleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not the pinned"):
                 cluster_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
             self.assertFalse((output / "phyclone.tar").exists())  # a stale copy is not left behind
-        self.assertFalse(set(cluster_bundle.IMAGES) & set(cluster_bundle.LOCAL_ONLY))
+        self.assertFalse(set(cluster_bundle.IMAGES + cluster_bundle.D3_IMAGES) & set(cluster_bundle.LOCAL_ONLY))
+
+    def test_image_without_the_redistributable_label_is_refused(self):
+        from test_run_in_env import LABELS, write_archive
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output, root = Path(tmp) / "archives", Path(tmp) / "images", Path(tmp) / "root"
+            source.mkdir()
+            output.mkdir()
+            digest = write_archive(source / "inspect.tar", labels={**LABELS, "bench.redistributable": "false"})
+            (root / "envs/inspect/lock").mkdir(parents=True)
+            (root / "envs/inspect/lock/image.json").write_text(json.dumps({"image_id": digest}))
+            with self.assertRaisesRegex(ValueError, "redistributable"):
+                cluster_bundle.add_image(root, "inspect", output / "inspect.tar", source, allowed=("inspect",))
+            self.assertFalse((output / "inspect.tar").exists())
+            with self.assertRaisesRegex(ValueError, "may not enter"):  # inspect only with --d3
+                cluster_bundle.add_image(root, "inspect", output / "inspect.tar", source)
 
     def test_allowlist_has_no_d3_cases(self):
         self.assertFalse([case for case in cluster_bundle.D1_CASES + cluster_bundle.D2_CASES if case.startswith("D3")])

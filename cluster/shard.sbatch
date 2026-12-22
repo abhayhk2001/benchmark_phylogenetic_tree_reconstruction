@@ -7,6 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --mem=8G
 set -euo pipefail
+umask 077  # run outputs may hold D3 data
 : "${STORE:?}" "${LIST:?}"
 SHARD=$(sed -n "${SLURM_ARRAY_TASK_ID:-1}p" "$LIST")
 [ -n "$SHARD" ] || { echo "no shard on line ${SLURM_ARRAY_TASK_ID:-1} of $LIST" >&2; exit 1; }

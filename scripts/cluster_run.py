@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Benchmark shards on a Slurm cluster, one Apptainer checkout per shard (PhyClone + CONIPHER shard lists for now).
+"""Benchmark shards on a Slurm cluster, one Apptainer checkout per shard (PhyClone + CONIPHER and D3 shard lists for now).
 
-  python3 -I scripts/cluster_run.py list [--group eval|pilot-phyclone|pilot-conipher|session0|score]
+  python3 -I scripts/cluster_run.py list [--group eval|pilot-phyclone|pilot-conipher|session0|d3|score]
   python3 -I scripts/cluster_run.py images --store STORE        # once: build SIFs from the bundle archives
   python3 -I scripts/cluster_run.py run --shard SHARD --store STORE [--attempt N]
   python3 -I scripts/cluster_run.py status --store STORE [--pending] [--group GROUP]
@@ -22,6 +22,13 @@ and adds no jobs. The shard archive carries runs/evaluation-smoke/<run_id>.json 
 outcomes. The `score` shard (or the same command on the Mac, with the synced shards as
 STORE) merges every archive; evaluate.smoke_outcome finds the cached scores by content
 hash, so the merge only rescores what changed.
+
+A shard also exports every file under data/ that its commands created or changed (newer
+than its checkout), so outputs written outside runs/ come home; restore merges them.
+
+D3: the `d3` group runs only from a bundle built with `cluster_bundle.py --d3`, and any D3
+bundle runs only in a private STORE (no group or other access; `chmod 700 STORE`). D3 shard
+names never carry a case identifier.
 
 A shard's checkout persists across attempts. An attempt cut off by the walltime is
 resubmitted: the next attempt moves partial run dirs (no execution.json) aside, and the
@@ -80,6 +87,7 @@ def shards(group=None):
         "eval": [f"eval-{case}" for case in EVAL_CASES],
         **{f"pilot-{tool}": [f"pilot-{tool}-{label}-b{bundle}" for label in PILOT_CASES for bundle in SEED_BUNDLES]
            for tool in TOOLS},
+        "d3": ["d3-published-reference"],
         "score": ["score"],
     }
     if group is not None:
@@ -111,6 +119,9 @@ def commands(shard, attempt, python=sys.executable):
     if match and match[2] in PILOT_CASES:
         return [[*py, f"scripts/run_{match[1]}.py", "pilot", "--input-policy", "v2",
                  "--case", PILOT_CASES[match[2]], "--seed-bundle", match[3]], score]
+    if shard == "d3-published-reference":  # the selected D3 case's published tree, extracted in the inspect image
+        return [[*py, "scripts/reference_pairs.py", "--canonical-root", "data/canonical", "--case", "D3-selected",
+                 "--published"]]
     if shard == "score":
         return [score]
     raise ValueError(f"unknown shard: {shard}")
@@ -120,8 +131,23 @@ def sha256(path):
     return cluster_bundle.sha256(path)
 
 
-def build_images(store, images=IMAGES):
-    """Build each SIF from its pinned `docker save` archive and write the sidecar run_in_env.py checks."""
+def bundle_manifest(store):
+    path = store / "bundle/bundle_manifest.json"
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def require_private(store):
+    """A store that holds D3 (academic-use only) must not be readable or searchable by other users."""
+    if bundle_manifest(store).get("d3") and store.stat().st_mode & 0o077:
+        raise SystemExit(f"{store} holds a D3 bundle but other users can access it; run `chmod 700 {store}`")
+
+
+def build_images(store, images=None):
+    """Build each SIF from its pinned `docker save` archive and write the sidecar run_in_env.py checks.
+
+    By default every image the bundle carries (bundle_manifest.json), e.g. inspect in a D3 bundle.
+    """
+    images = images if images is not None else sorted(bundle_manifest(store).get("images") or IMAGES)
     binary = run_in_env.apptainer_binary()
     if binary is None:
         raise SystemExit("apptainer is not on PATH (try `module load apptainer`)")
@@ -215,6 +241,14 @@ def move_partial_runs(work, attempt):
     return moved
 
 
+def changed_data(work):
+    """Files under data/ created or modified after the checkout was unpacked (unpacking keeps bundle mtimes)."""
+    unpacked = (work / ".checkout.json").stat().st_mtime_ns
+    data = work / "data"
+    return sorted(p.relative_to(work).as_posix() for p in data.rglob("*")
+                  if p.is_file() and p.stat().st_mtime_ns > unpacked) if data.is_dir() else []
+
+
 def run_dirs(work):
     runs = work / "runs"
     return sorted(p.name for p in runs.iterdir() if p.is_dir() and p.name not in SHARED_DIRS) if runs.is_dir() else []
@@ -268,6 +302,8 @@ def restore(store, work):
                 if target.is_dir():
                     shutil.rmtree(target)
                 shutil.move(str(item), target)
+            if (Path(tmp) / "data").is_dir():  # outputs written under data/ (later shards replace same files)
+                shutil.copytree(Path(tmp) / "data", work / "data", dirs_exist_ok=True)
         restored += 1
         print("restored", archive.name, flush=True)
     return restored
@@ -288,6 +324,9 @@ def execute(command, cwd, env):
 
 def run_shard(store, shard, attempt=None):
     store = store.resolve()
+    require_private(store)
+    if shard.startswith("d3-") and not bundle_manifest(store).get("d3"):
+        raise SystemExit(f"{shard} needs a bundle built with `cluster_bundle.py --d3`")
     if (store / "work" / shard / LEGACY_MARKER).exists():  # refuse before writing anything into the store
         raise SystemExit(f"{store / 'work' / shard} is a course-era checkout (tag course-final reads it); "
                          "use a new STORE")
@@ -351,9 +390,13 @@ def _run_locked(store, shard, attempt):
     with tarfile.open(staged, "w") as tar:
         for run in [*run_dirs(work), *(name for name in SHARED_DIRS if (work / "runs" / name).is_dir())]:
             tar.add(work / "runs" / run, arcname=f"runs/{run}")
+        data = changed_data(work)
+        for path in data:  # e.g. data/reference/<case>/published_reference/
+            tar.add(work / path, arcname=path)
     staged.replace(store / "shards" / name)
     receipt = {"archive": name, "sha256": sha256(store / "shards" / name), "runs": len(run_dirs(work)),
-               "new_runs": len(new), "moved_partial": moved, "commands": executed, "runtime": runtime}
+               "new_runs": len(new), "data_files": len(data), "moved_partial": moved, "commands": executed,
+               "runtime": runtime}
     if shard == "session0":
         receipt["gate_problems"] = session0_gate(work, attempt, executed)
     staged_receipt = store / "shards" / f".{shard}-a{attempt}.receipt.json.tmp"
@@ -443,7 +486,7 @@ def status(store, group=None, pending_only=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=("list", "images", "run", "status"))
-    parser.add_argument("--group", choices=("session0", "eval", "pilot-phyclone", "pilot-conipher", "score"))
+    parser.add_argument("--group", choices=("session0", "eval", "pilot-phyclone", "pilot-conipher", "d3", "score"))
     parser.add_argument("--shard")
     parser.add_argument("--store", type=Path, help="cluster store (bundle/, sif/, work/, shards/)")
     parser.add_argument("--attempt", type=int, help="default: one more than the last started attempt")
@@ -458,6 +501,7 @@ def main(argv=None):
         parser.error("the store must live outside the benchmarking checkout")
     if args.action == "images":
         store = args.store.resolve()
+        require_private(store)
         os.environ.update({k: v for k, v in backend_env(store).items() if k.startswith("BENCH_")})
         return build_images(store)
     if args.action == "status":
