@@ -10,18 +10,18 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import course_bundle
+import cluster_bundle
 
 
-class CourseBundleTests(unittest.TestCase):
+class ClusterBundleTests(unittest.TestCase):
     def test_rejects_d3_anywhere_and_local_only_tools_in_data(self):
         for code, data in ((["scripts/x.py"], ["data/canonical-v2/D3-abc/case.json"]),
                            (["tests/fixtures/D3-abc.json"], []),
                            ([], ["data/derived-v2/D1-x/mode/bundle-1/fastbe/artifact.json"]),
                            ([], ["data/generated/pearsim/slot.json"])):
             with self.subTest(code=code, data=data), self.assertRaises(ValueError):
-                course_bundle.refuse_restricted(code, data)
-        course_bundle.refuse_restricted(["scripts/run_fastbe.py"], ["data/canonical-v2/D2-p2_wgs-p2/case.json"])
+                cluster_bundle.refuse_restricted(code, data)
+        cluster_bundle.refuse_restricted(["scripts/run_fastbe.py"], ["data/canonical-v2/D2-p2_wgs-p2/case.json"])
 
     def test_data_files_follow_case_allowlist_and_skip_other_tool_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -32,7 +32,7 @@ class CourseBundleTests(unittest.TestCase):
                          "data/derived-v2/D2-p2_wgs-p2/m/bundle-1/morris/in.ssm"):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text("x")
-            files = course_bundle.data_files(root, cases=("D2-p2_wgs-p2",))
+            files = cluster_bundle.data_files(root, cases=("D2-p2_wgs-p2",))
         self.assertEqual(files, ["data/canonical-v2/D2-p2_wgs-p2/case.json",
                                  "data/derived-v2/D2-p2_wgs-p2/m/bundle-1/data.tsv"])
 
@@ -70,8 +70,8 @@ class CourseBundleTests(unittest.TestCase):
             source, target = Path(tmp) / "img.tar", Path(tmp) / "copy.tar"
             refs = self.docker_save(source, ["base", "app", "empty", "tool", "empty"])
             # The synthetic "empty" layer stands in for Docker's real empty layer digest.
-            with mock.patch.object(course_bundle, "EMPTY_LAYER", refs["empty"]["digest"]):
-                self.assertEqual(course_bundle.flatten_oci_archive(source, target), 4)
+            with mock.patch.object(cluster_bundle, "EMPTY_LAYER", refs["empty"]["digest"]):
+                self.assertEqual(cluster_bundle.flatten_oci_archive(source, target), 4)
             with tarfile.open(target) as tar:
                 index = json.loads(tar.extractfile("index.json").read())
                 entry = index["manifests"][0]
@@ -89,7 +89,7 @@ class CourseBundleTests(unittest.TestCase):
             source = Path(tmp) / "img.tar"
             self.docker_save(source, ["base", "app", "app"])
             with self.assertRaises(ValueError):
-                course_bundle.flatten_oci_archive(source, Path(tmp) / "copy.tar")
+                cluster_bundle.flatten_oci_archive(source, Path(tmp) / "copy.tar")
 
     def test_image_archives_copy_only_pinned_bundle_images(self):
         from test_run_in_env import write_archive
@@ -100,21 +100,21 @@ class CourseBundleTests(unittest.TestCase):
             digests = {name: write_archive(source / f"{name}.tar") for name in ("phyclone", "pearsim", "fastbe")}
             (root / "envs/phyclone/lock").mkdir(parents=True)
             (root / "envs/phyclone/lock/image.json").write_text(json.dumps({"image_id": digests["phyclone"]}))
-            digest = course_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
-            self.assertEqual(digest, course_bundle.sha256(source / "phyclone.tar"))
+            digest = cluster_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
+            self.assertEqual(digest, cluster_bundle.sha256(source / "phyclone.tar"))
             for local_only in ("pearsim", "fastbe"):  # present in the archive folder, never copied
                 with self.subTest(image=local_only), self.assertRaisesRegex(ValueError, "may not enter"):
-                    course_bundle.add_image(root, local_only, output / f"{local_only}.tar", source)
+                    cluster_bundle.add_image(root, local_only, output / f"{local_only}.tar", source)
             self.assertEqual(sorted(p.name for p in output.iterdir()), ["phyclone.tar"])
             (root / "envs/phyclone/lock/image.json").write_text(json.dumps({"image_id": "sha256:" + "9" * 64}))
             with self.assertRaisesRegex(ValueError, "not the pinned"):
-                course_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
+                cluster_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
             self.assertFalse((output / "phyclone.tar").exists())  # a stale copy is not left behind
-        self.assertFalse(set(course_bundle.IMAGES) & set(course_bundle.LOCAL_ONLY))
+        self.assertFalse(set(cluster_bundle.IMAGES) & set(cluster_bundle.LOCAL_ONLY))
 
     def test_allowlist_has_no_d3_cases(self):
-        self.assertFalse([case for case in course_bundle.D1_CASES + course_bundle.D2_CASES if case.startswith("D3")])
-        self.assertEqual(len(course_bundle.D2_CASES), 6)
+        self.assertFalse([case for case in cluster_bundle.D1_CASES + cluster_bundle.D2_CASES if case.startswith("D3")])
+        self.assertEqual(len(cluster_bundle.D2_CASES), 6)
 
 
 if __name__ == "__main__":

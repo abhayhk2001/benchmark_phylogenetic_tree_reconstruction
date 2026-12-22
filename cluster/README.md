@@ -12,8 +12,8 @@ Scope and statistics are as in `../../colab_course_plan.md`.
 Docker Desktop must be running. `docker save` writes the pinned images, and their IDs are checked.
 
 ```
-cd benchmarking && python3 -I scripts/course_bundle.py --output ~/course-bundle
-rsync -aP ~/course-bundle/ CLUSTER:$STORE/bundle/        # about 6 GB
+cd benchmarking && python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle
+rsync -aP ~/phylo-bench-bundle/ CLUSTER:$STORE/bundle/        # about 6 GB
 ```
 
 ## 1b. Cluster: Apptainer smoke test (while the bundle uploads)
@@ -26,8 +26,8 @@ It tests the exact Apptainer flags the runs use against `python:3.12-slim` and h
 Run this on a login node. `STORE` must be on scratch or project space, not home: it needs about 2 GB per shard, and there are 36 shards.
 
 ```
-export STORE=/scratch/users/$USER/bio-course   # adjust
-mkdir -p $STORE/src && tar -xf $STORE/bundle/course_bundle.tar -C $STORE/src cluster scripts requirements-host.txt
+export STORE=/scratch/users/$USER/phylo-bench   # adjust
+mkdir -p $STORE/src && tar -xf $STORE/bundle/bundle.tar -C $STORE/src cluster scripts requirements-host.txt
 module avail python apptainer          # pick the names for MODULES below
 MODULES="python/3.12 apptainer" bash $STORE/src/cluster/setup.sh   # venv + SIFs in $STORE/sif
 ```
@@ -62,7 +62,7 @@ SHARDS=eval-D2-p2_wgs-p2 bash $STORE/src/cluster/submit.sh eval
 Check its log and the outcomes under `work/eval-D2-p2_wgs-p2/runs/*/result.json`. If it failed for an
 infrastructure reason, delete `work/eval-D2-p2_wgs-p2` and `shards/eval-D2-p2_wgs-p2-a*` (it has no valid
 results), fix the cause, and run the canary again. If the log shows `module: command not found`, change the first
-line of `course.sbatch` to `#!/bin/bash -l`.
+line of `shard.sbatch` to `#!/bin/bash -l`.
 
 Then submit the arrays:
 
@@ -70,7 +70,7 @@ Then submit the arrays:
 bash $STORE/src/cluster/submit.sh eval              # 14 shards (8 D1 + 6 D2), 1 CPU: D1 accuracy + D2 concordance (core)
 bash $STORE/src/cluster/submit.sh pilot-conipher    # 10 shards, 1 CPU (best effort)
 bash $STORE/src/cluster/submit.sh pilot-phyclone    # 10 shards, 4 CPUs (best effort)
-$STORE/venv/bin/python -I $STORE/src/scripts/cluster_course.py status --store $STORE
+$STORE/venv/bin/python -I $STORE/src/scripts/cluster_run.py status --store $STORE
 ```
 
 **Walltime.** In the PhyClone pilot, inference and summaries are each capped at 3600 s. A 4-job
@@ -90,4 +90,4 @@ bash $STORE/src/cluster/submit.sh score   # merges every receipt, scores, writes
 rsync -aP CLUSTER:$STORE/stats-score/ ../runs-cluster/stats-score/    # project root, never benchmarking/runs/
 ```
 
-`course_stats.csv` and `course_tables.md` are the inputs for the report.
+`shard_stats.csv` and `shard_tables.md` are the inputs for the report.

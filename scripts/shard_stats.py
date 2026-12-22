@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Course-scope statistics for the PhyClone and CONIPHER Apptainer runs on the cluster.
+"""Per-shard statistics for the PhyClone and CONIPHER Apptainer runs on the cluster.
 
-  python3 -I scripts/course_stats.py score   --root .                 # score validated D1/D2 outcomes
-  python3 -I scripts/course_stats.py collect --root . --output OUT    # course_stats.csv + course_tables.md
+  python3 -I scripts/shard_stats.py score   --root .                 # score validated D1/D2 outcomes
+  python3 -I scripts/shard_stats.py collect --root . --output OUT    # shard_stats.csv + shard_tables.md
 
 `score` reuses the evaluator (`evaluate.smoke_outcome`) for every validated v2
 outcome of the two tools, covering pilot variants as well as evaluation runs.
 `collect` writes one CSV row per outcome and four summary tables. Shard
-attribution comes from `runs/course-shards/<shard>-a<attempt>.txt`, one run ID per
-line, written by the notebook or scripts/cluster_course.py when it exports a shard. Both commands read only
+attribution comes from `runs/shards/<shard>-a<attempt>.txt`, one run ID per
+line, written by scripts/cluster_run.py when it exports a shard. Both commands read only
 under `runs/` and `data/`. `collect` writes only to --output and never to reports/.
 """
 from __future__ import annotations
@@ -110,7 +110,7 @@ def scores(root, run_id):
 def shard_map(root):
     """run_id -> (latest shard, number of attempts that exported it)."""
     owners = defaultdict(list)
-    for path in sorted((root / "runs/course-shards").glob("*.txt")):
+    for path in sorted((root / "runs/shards").glob("*.txt")):
         for run_id in path.read_text().split():
             owners[run_id].append(path.stem)
     return {run_id: (shards[-1], len(shards)) for run_id, shards in owners.items()}
@@ -162,12 +162,12 @@ def markdown(title, header, rows):
     return "\n".join(lines) + "\n"
 
 
-COURSE_PHASES = ("pilot", "input-policy-v2")
+TABLE_PHASES = ("pilot", "input-policy-v2")
 
 
 def tables(rows):
-    # Tables cover only the course runs (pilot variants and v2 evaluation); the CSV keeps every row.
-    rows = [r for r in rows if r["phase"] in COURSE_PHASES]
+    # Tables cover only the shard runs (pilot variants and v2 evaluation); the CSV keeps every row.
+    rows = [r for r in rows if r["phase"] in TABLE_PHASES]
     groups = defaultdict(list)
     for r in rows:
         if r["phase"] == "pilot":
@@ -194,7 +194,7 @@ def tables(rows):
                       sum(bool(r["over_6gib"]) for r in g), sum((r["attempts"] or 1) - 1 for r in g),
                       ", ".join(f"{k}={v}" for k, v in sorted(failures.items())) or "none"))
     return "\n".join([
-        "# Course-scope results (Apptainer on the campus cluster; declared deviation, not pilot-gate evidence)\n",
+        "# Shard results (Apptainer on the Campus Cluster)\n",
         markdown("Variation stability (synthetic pilot cases)",
                  ("tool", "case", "mode", "setting", "runs", "validated", "distinct trees", "accuracy mean [range]"),
                  stability),
@@ -212,11 +212,11 @@ def collect(root, output):
     shards = shard_map(root)
     rows = [row(root, record, shards) for _, record in results(root)]
     output.mkdir(parents=True, exist_ok=True)
-    with open(output / "course_stats.csv", "w", newline="") as handle:
+    with open(output / "shard_stats.csv", "w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=FIELDS)
         writer.writeheader()
         writer.writerows(rows)
-    (output / "course_tables.md").write_text(tables(rows))
+    (output / "shard_tables.md").write_text(tables(rows))
     return len(rows)
 
 
@@ -224,7 +224,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("score", "collect"))
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
-    parser.add_argument("--output", type=Path, help="collect: directory for course_stats.csv and course_tables.md")
+    parser.add_argument("--output", type=Path, help="collect: directory for shard_stats.csv and shard_tables.md")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if args.command == "score":
@@ -233,7 +233,7 @@ def main(argv=None):
     if args.output is None:
         parser.error("collect requires --output")
     if args.output.resolve().is_relative_to(root / "reports"):
-        parser.error("course statistics never write into reports/")
+        parser.error("shard statistics never write into reports/")
     print(f"wrote {collect(root, args.output)} rows to {args.output}")
     return 0
 

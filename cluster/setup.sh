@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One-time cluster setup for the course runs. It is idempotent, so rerun it after any failure.
-#   STORE=/scratch/.../bio-course MODULES="python/3.12 apptainer" bash "$STORE/src/cluster/setup.sh"
+# One-time cluster setup for the benchmark shards. It is idempotent, so rerun it after any failure.
+#   STORE=/scratch/.../phylo-bench MODULES="python/3.12 apptainer" bash "$STORE/src/cluster/setup.sh"
 # MODULES lists the Lmod modules that provide Python >= 3.11 and apptainer, if the system
 # does not already have them on PATH. They are recorded in $STORE/modules, and every Slurm
 # task loads them again, because a venv built from a module needs that module's libraries.
@@ -12,7 +12,7 @@
 #   $STORE/sif    phyclone.sif and conipher.sif, built from the pinned archives in
 #                 $STORE/bundle/images, each with a sidecar that run_in_env.py checks
 set -euo pipefail
-: "${STORE:?set STORE to the course store, e.g. /scratch/users/\$USER/bio-course}"
+: "${STORE:?set STORE to the cluster store, e.g. /scratch/\$USER/phylo-bench}"
 SRC="$STORE/src"
 if [ -n "${MODULES:-}" ]; then
   echo "$MODULES" > "$STORE/modules"
@@ -37,5 +37,5 @@ mkdir -p "$STORE/tmp" "$STORE/logs" "$STORE/lists" "$STORE/apptainer-cache"
 # Keep Apptainer's build space and cache off the small home quota and the login node's /tmp.
 export APPTAINER_TMPDIR="$STORE/tmp" APPTAINER_CACHEDIR="$STORE/apptainer-cache"
 export SINGULARITY_TMPDIR="$APPTAINER_TMPDIR" SINGULARITY_CACHEDIR="$APPTAINER_CACHEDIR"
-python -I "$SRC/scripts/cluster_course.py" images --store "$STORE"
+python -I "$SRC/scripts/cluster_run.py" images --store "$STORE"
 echo "setup done. Next: STORE=$STORE PARTITION=... bash $SRC/cluster/submit.sh session0"

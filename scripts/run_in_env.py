@@ -19,7 +19,7 @@ required, and the run fails with a message when it is unset or Apptainer or the 
 missing (so a Mac cannot run a tool). Identity always comes from the `docker save`
 archive $BENCH_IMAGE_ARCHIVES/<name>.tar. The run uses $BENCH_SIF_DIR/<name>.sif, which
 was built from that archive; the sidecar <name>.sif.json binds the SIF to the archive's
-image ID (cluster_course.py images writes it). Inputs are bound read-only, and
+image ID (cluster_run.py images writes it). Inputs are bound read-only, and
 --contain --workdir gives each run a private /tmp, /var/tmp and $HOME.
 CPUs are pinned with taskset to CPUs this process may use (a Slurm cpuset need not start
 at CPU 0), and a timeout kills the whole process group. Memory is enforced only by a
@@ -115,7 +115,7 @@ def backend_problem() -> str | None:
     """Why no tool can run here, or None when the Apptainer backend is selected and installed."""
     if os.environ.get("BENCH_BACKEND") != "apptainer":
         return ("BENCH_BACKEND=apptainer is required: tools run only through Apptainer on the cluster "
-                "(cluster_course.py sets it); Docker only builds the images")
+                "(cluster_run.py sets it); Docker only builds the images")
     if apptainer_binary() is None:
         return "apptainer is not on PATH (try `module load apptainer`)"
     return None
@@ -146,13 +146,13 @@ def sif_image(short: str, image_id: str) -> dict:
     sif = Path(os.environ.get("BENCH_SIF_DIR") or os.environ["BENCH_IMAGE_ARCHIVES"]) / f"{short}.sif"
     sidecar = sif.with_name(sif.name + ".json")
     if not sif.exists() or not sidecar.exists():
-        raise ValueError(f"{sif} or its sidecar is missing; build it with `cluster_course.py images`")
+        raise ValueError(f"{sif} or its sidecar is missing; build it with `cluster_run.py images`")
     meta = json.loads(sidecar.read_text())
     if meta["image_id"] != image_id:
         raise ValueError(f"{sif} was built from {meta['image_id']}, not the pinned archive {image_id}")
     stat = sif.stat()
     if (stat.st_size, stat.st_mtime_ns) != (meta["size"], meta["mtime_ns"]):
-        raise ValueError(f"{sif} changed after it was built; rebuild it with `cluster_course.py images`")
+        raise ValueError(f"{sif} changed after it was built; rebuild it with `cluster_run.py images`")
     return {"path": str(sif), **meta}
 
 

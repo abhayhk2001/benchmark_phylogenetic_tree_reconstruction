@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build the cluster bundle: code, an explicit D1/D2 case allowlist, and two images.
 
-  python3 -I scripts/course_bundle.py --output ~/course-bundle            # Mac, once
-  python3 -I scripts/course_bundle.py --output OUT --image-archives ~/phylo-bench-images   # no Docker needed
-  python3 -I scripts/course_bundle.py --output OUT --no-images            # code and data only
+  python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle --image-archives ~/phylo-bench-images
+  python3 -I scripts/cluster_bundle.py --output OUT                    # images from `docker save` (just built)
+  python3 -I scripts/cluster_bundle.py --output OUT --no-images        # code and data only
 
-It writes OUT/course_bundle.tar (paths relative to benchmarking/), and next to it
+It writes OUT/bundle.tar (paths relative to benchmarking/), and next to it
 OUT/bundle_manifest.json with the SHA-256 of every member. It also writes
 OUT/images/{phyclone,conipher}.tar; the cluster builds its SIFs from those archives and
 verifies them against the pinned digests on every run. With --image-archives DIR the
@@ -116,7 +116,7 @@ def build(root, output, images=True, image_archives=None):
     members = sorted(set(code + data))
     manifest = {"cases": list(D1_CASES + D2_CASES), "files": {name: sha256(root / name) for name in members},
                 "images": {}}
-    with tarfile.open(output / "course_bundle.tar", "w") as tar:
+    with tarfile.open(output / "bundle.tar", "w") as tar:
         for name in members:
             tar.add(root / name, arcname=name, recursive=False)
     if images:
@@ -130,7 +130,7 @@ def build(root, output, images=True, image_archives=None):
 def flatten_oci_archive(source, target, architecture="amd64"):
     """Copy a `docker save` archive into a flat OCI layout: the SIF-build fallback.
 
-    `cluster_course.py images` uses it when `apptainer build docker-archive://` fails.
+    `cluster_run.py images` uses it when `apptainer build docker-archive://` fails.
     Some OCI loaders cannot follow Docker's nested index (image index -> platform
     manifest plus attestation manifest) or stop at a layer listed twice. The copy points
     index.json straight at the platform manifest and drops repeats of Docker's empty

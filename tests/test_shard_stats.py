@@ -1,4 +1,4 @@
-"""Course statistics: one row per outcome, failures kept in denominators, re-attempts counted."""
+"""Shard statistics: one row per outcome, failures kept in denominators, re-attempts counted."""
 import csv
 import json
 import sys
@@ -7,17 +7,17 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import course_stats
+import shard_stats
 
 CONFUSIONS = [{"prediction": "same_clone", "reference": "same_clone", "pairs": 6},
               {"prediction": "a_ancestor_b", "reference": "same_clone", "pairs": 2}]
 
 
-class CourseStatsTests(unittest.TestCase):
+class ShardStatsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
-        (self.root / "runs/course-shards").mkdir(parents=True)
+        (self.root / "runs/shards").mkdir(parents=True)
         (self.root / "runs/evaluation-smoke").mkdir()
 
     def tearDown(self):
@@ -48,10 +48,10 @@ class CourseStatsTests(unittest.TestCase):
 
     def collect(self):
         output = self.root / "out"
-        course_stats.collect(self.root, output)
-        with open(output / "course_stats.csv") as handle:
+        shard_stats.collect(self.root, output)
+        with open(output / "shard_stats.csv") as handle:
             rows = {row["run_id"]: row for row in csv.DictReader(handle)}
-        return rows, (output / "course_tables.md").read_text()
+        return rows, (output / "shard_tables.md").read_text()
 
     def test_rows_scores_failures_and_reattempts(self):
         case = "D1-CONIPHER_No-Noise-LTXSIM001"
@@ -59,12 +59,12 @@ class CourseStatsTests(unittest.TestCase):
         self.outcome("phyclone-b", case, 1002, failure="timeout", timeout=True)
         self.outcome("phyclone-c", case, 1003, rss_kib=7 * 1024 * 1024)
         self.outcome("pairtree-x", case, 1)  # out-of-scope tool: ignored
-        (self.root / "runs/course-shards/phyclone-nonoise-a1.txt").write_text("phyclone-a\nphyclone-c\n")
-        (self.root / "runs/course-shards/phyclone-nonoise-a2.txt").write_text("phyclone-b\nphyclone-c\n")
+        (self.root / "runs/shards/phyclone-nonoise-a1.txt").write_text("phyclone-a\nphyclone-c\n")
+        (self.root / "runs/shards/phyclone-nonoise-a2.txt").write_text("phyclone-b\nphyclone-c\n")
         rows, tables = self.collect()
 
         self.assertEqual(set(rows), {"phyclone-a", "phyclone-b", "phyclone-c"})
-        self.assertEqual(tuple(next(iter(rows.values()))), course_stats.FIELDS)
+        self.assertEqual(tuple(next(iter(rows.values()))), shard_stats.FIELDS)
         a, b, c = rows["phyclone-a"], rows["phyclone-b"], rows["phyclone-c"]
         self.assertEqual(a["accuracy_all"], "0.75")
         self.assertEqual(a["wall_seconds"], "100.0")
@@ -93,12 +93,12 @@ class CourseStatsTests(unittest.TestCase):
             return Path("ref.tsv.gz")
         with mock.patch.object(evaluate, "_panel_reference", side_effect=reference), \
                 mock.patch.object(evaluate, "smoke_outcome") as smoke:
-            self.assertEqual(course_stats.score(self.root), 1)
+            self.assertEqual(shard_stats.score(self.root), 1)
         self.assertEqual(smoke.call_args.args[0].name, "phyclone-good")
 
     def test_never_writes_into_reports(self):
         with self.assertRaises(SystemExit):
-            course_stats.main(["collect", "--root", str(self.root), "--output", str(self.root / "reports/x")])
+            shard_stats.main(["collect", "--root", str(self.root), "--output", str(self.root / "reports/x")])
 
 
 if __name__ == "__main__":

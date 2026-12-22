@@ -18,7 +18,7 @@ if [ -n "${SHARDS:-}" ]; then           # canary or hand-picked shards, e.g. SHA
 elif [ "$group" = score ]; then
   echo score > "$list"
 else
-  "$STORE/venv/bin/python" -I "$SRC/scripts/cluster_course.py" status --store "$STORE" --group "$group" --pending > "$list"
+  "$STORE/venv/bin/python" -I "$SRC/scripts/cluster_run.py" status --store "$STORE" --group "$group" --pending > "$list"
 fi
 n=$(grep -c . "$list" || true)
 [ "$n" -gt 0 ] || { echo "nothing pending in $group"; rm -f "$list"; exit 0; }
@@ -31,4 +31,4 @@ args=(--array="1-$n%${MAX_PARALLEL:-16}" --cpus-per-task="$cpus" --time="$WALLTI
       --output="$STORE/logs/%x-$group-%A_%a.out" --export="ALL,STORE=$STORE,LIST=$list")
 [ -n "${ACCOUNT:-}" ] && args+=(--account="$ACCOUNT")
 echo "submitting $n $group shard(s) from $list"
-sbatch "${args[@]}" "$@" "$SRC/cluster/course.sbatch"
+sbatch "${args[@]}" "$@" "$SRC/cluster/shard.sbatch"

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Course-scope PhyClone + CONIPHER runs on a Slurm cluster (headless port of the Colab notebook).
+"""Benchmark shards on a Slurm cluster, one Apptainer checkout per shard (PhyClone + CONIPHER shard lists for now).
 
-  python3 -I scripts/cluster_course.py list [--group eval|pilot-phyclone|pilot-conipher|session0|score]
-  python3 -I scripts/cluster_course.py images --store STORE        # once: build SIFs from the bundle archives
-  python3 -I scripts/cluster_course.py run --shard SHARD --store STORE [--attempt N]
-  python3 -I scripts/cluster_course.py status --store STORE [--pending] [--group GROUP]
+  python3 -I scripts/cluster_run.py list [--group eval|pilot-phyclone|pilot-conipher|session0|score]
+  python3 -I scripts/cluster_run.py images --store STORE        # once: build SIFs from the bundle archives
+  python3 -I scripts/cluster_run.py run --shard SHARD --store STORE [--attempt N]
+  python3 -I scripts/cluster_run.py status --store STORE [--pending] [--group GROUP]
 
 STORE holds:
-  bundle/           course_bundle.tar, bundle_manifest.json, images/ (from course_bundle.py)
+  bundle/           bundle.tar, bundle_manifest.json, images/ (from cluster_bundle.py)
   sif/              <image>.sif built from bundle/images/<image>.tar, plus a <image>.sif.json sidecar
                     holding the archive's image ID, the SIF sha256, size and mtime
   work/<shard>/     one checkout per shard. Runners write shared files (results records,
                     budget scans), so two shards never share a checkout.
   shards/           <shard>-a<N>.started, <shard>-a<N>.tar, stats-<shard>-a<N>/, then
                     <shard>-a<N>.receipt.json, written last
-  stats-score/      course_stats.csv and course_tables.md from the `score` shard
+  stats-score/      shard_stats.csv and shard_tables.md from the `score` shard
 
 A shard's checkout persists across attempts. An attempt cut off by the walltime is
 resubmitted: the next attempt moves partial run dirs (no execution.json) aside, and the
@@ -42,20 +42,20 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import course_bundle
+import cluster_bundle
 import run_in_env
 
 ROOT = Path(__file__).resolve().parent.parent
 # The Pairtree-sim cases have no v2 outcomes in manifests/input_policy_v2.json, so an eval shard for
 # them would only fail ("undeclared v2 requalification case"). K30-first8 still runs as the hard pilot.
-EVAL_CASES = tuple(case for case in course_bundle.D1_CASES if "Pairtree-sim" not in case) + course_bundle.D2_CASES
+EVAL_CASES = tuple(case for case in cluster_bundle.D1_CASES if "Pairtree-sim" not in case) + cluster_bundle.D2_CASES
 PILOT_CASES = {"nonoise": "D1-CONIPHER_No-Noise-LTXSIM001",
                "hard": "D1-Pairtree-sim_K30_S10_T1000_M3000_run1-first8"}
 SEED_BUNDLES = (1, 2, 3, 4, 5)
 TOOLS = ("phyclone", "conipher")
-IMAGES = course_bundle.IMAGES
+IMAGES = cluster_bundle.IMAGES
 UNIT_TESTS = ("test_run_in_env", "test_run_phyclone", "test_run_conipher",
-              "test_course_stats", "test_course_bundle", "test_cluster_course", "test_phyclone_native",
+              "test_shard_stats", "test_cluster_bundle", "test_cluster_run", "test_phyclone_native",
               "test_conipher_adapter", "test_evaluate")
 TIMEOUT_SLEEP = "3607"  # an unusual duration, so a surviving forced-timeout process is easy to find
 SANDBOX_MESSAGE = "temporary sandbox"  # Apptainer unpacks the SIF on every exec when it cannot mount it
@@ -88,8 +88,8 @@ def commands(shard, attempt, python=sys.executable):
             [*py, "scripts/run_conipher.py", "example-parity"],
             ["bash", "envs/phyclone/example.sh"],
             # Forced timeout: must leave a record with exit_reason=timeout and no surviving process.
-            [*wrap, "--run-id", f"course-timeout-check-a{attempt}", "--timeout", "5", "--", "sleep", TIMEOUT_SLEEP],
-            tuple([*wrap, "--run-id", f"course-concurrency-{n}-a{attempt}", "--", "python", "-c", PROBE, str(n)]
+            [*wrap, "--run-id", f"timeout-check-a{attempt}", "--timeout", "5", "--", "sleep", TIMEOUT_SLEEP],
+            tuple([*wrap, "--run-id", f"concurrency-{n}-a{attempt}", "--", "python", "-c", PROBE, str(n)]
                   for n in (1, 2)),
         ]
     if shard.startswith("eval-"):
@@ -101,12 +101,12 @@ def commands(shard, attempt, python=sys.executable):
         return [[*py, f"scripts/run_{match[1]}.py", "pilot", "--input-policy", "v2",
                  "--case", PILOT_CASES[match[2]], "--seed-bundle", match[3]]]
     if shard == "score":
-        return [[*py, "scripts/course_stats.py", "score"]]
+        return [[*py, "scripts/shard_stats.py", "score"]]
     raise ValueError(f"unknown shard: {shard}")
 
 
 def sha256(path):
-    return course_bundle.sha256(path)
+    return cluster_bundle.sha256(path)
 
 
 def build_images(store, images=IMAGES):
@@ -133,7 +133,7 @@ def build_images(store, images=IMAGES):
         if not built:
             # Fall back to the flattened OCI layout (same layers, simpler index).
             copy = tmp / f"oci-{image}.tar"
-            course_bundle.flatten_oci_archive(archive, copy)
+            cluster_bundle.flatten_oci_archive(archive, copy)
             try:
                 subprocess.run([binary, "build", "--force", str(sif), f"oci-archive://{copy}"], check=True)
             finally:
@@ -166,7 +166,7 @@ def runtime_facts(shard, attempt):
 def checkout(store, shard):
     """Unpack and verify the bundle into work/<shard> once; later attempts reuse the checkout."""
     bundle, work = store / "bundle", store / "work" / shard
-    marker = work / ".course-checkout.json"
+    marker = work / ".checkout.json"
     manifest_digest = sha256(bundle / "bundle_manifest.json")
     if marker.exists():
         if json.loads(marker.read_text())["bundle_manifest_sha256"] != manifest_digest:
@@ -175,12 +175,12 @@ def checkout(store, shard):
     if work.exists():  # no marker: an interrupted unpack, which never started a run
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    with tarfile.open(bundle / "course_bundle.tar") as tar:
+    with tarfile.open(bundle / "bundle.tar") as tar:
         if sys.version_info >= (3, 12):
             tar.extractall(work, filter="data")
         else:
             tar.extractall(work)
-    print(f"verified {course_bundle.verify(bundle, work)} files in {work}", flush=True)
+    print(f"verified {cluster_bundle.verify(bundle, work)} files in {work}", flush=True)
     marker.write_text(json.dumps({"bundle_manifest_sha256": manifest_digest}) + "\n")
     return work
 
@@ -203,13 +203,13 @@ def move_partial_runs(work, attempt):
 
 def run_dirs(work):
     runs = work / "runs"
-    return sorted(p.name for p in runs.iterdir() if p.is_dir() and p.name != "course-shards") if runs.is_dir() else []
+    return sorted(p.name for p in runs.iterdir() if p.is_dir() and p.name != "shards") if runs.is_dir() else []
 
 
 def new_listing(work, shard, attempt):
     """Run dirs that no earlier attempt of this shard listed; the current attempt is credited with them."""
     listed = set()
-    for path in (work / "runs/course-shards").glob(f"{shard}-a*.txt"):
+    for path in (work / "runs/shards").glob(f"{shard}-a*.txt"):
         if path.stem != f"{shard}-a{attempt}":
             listed.update(path.read_text().split())
     return [name for name in run_dirs(work) if name not in listed]
@@ -235,7 +235,7 @@ def receipts(store, shard="*"):
 def restore(store, work):
     """Score: merge every receipt-verified shard archive; later attempts replace whole run dirs."""
     restored = 0
-    (work / "runs/course-shards").mkdir(parents=True, exist_ok=True)
+    (work / "runs/shards").mkdir(parents=True, exist_ok=True)
     for receipt in receipts(store):
         meta = json.loads(receipt.read_text())
         archive = store / "shards" / meta["archive"]
@@ -248,7 +248,7 @@ def restore(store, work):
                 tar.extractall(tmp)
             for item in sorted((Path(tmp) / "runs").iterdir()):
                 target = work / "runs" / item.name
-                if item.name == "course-shards":  # per-shard run lists accumulate across shards
+                if item.name == "shards":  # per-shard run lists accumulate across shards
                     shutil.copytree(item, target, dirs_exist_ok=True)
                     continue
                 if target.is_dir():
@@ -313,7 +313,7 @@ def _run_locked(store, shard, attempt):
 
     if shard == "score":
         output = store / "stats-score"
-        subprocess.run([sys.executable, "-I", str(work / "scripts/course_stats.py"), "collect", "--root", str(work),
+        subprocess.run([sys.executable, "-I", str(work / "scripts/shard_stats.py"), "collect", "--root", str(work),
                         "--output", str(output)], check=True)
         (output / f"score-a{attempt}.json").write_text(json.dumps(
             {"runtime": runtime, "commands": executed, "restored_receipts": len(receipts(store))}, indent=2) + "\n")
@@ -321,18 +321,18 @@ def _run_locked(store, shard, attempt):
         return int(any(item["exit"] for item in executed))
 
     # Export: listing, stats, archive of every run dir; the receipt is written last.
-    listing_dir = work / "runs/course-shards"
+    listing_dir = work / "runs/shards"
     listing_dir.mkdir(exist_ok=True)
     new = new_listing(work, shard, attempt)
     (listing_dir / f"{shard}-a{attempt}.txt").write_text("".join(f"{name}\n" for name in new))
     (listing_dir / f"{shard}-a{attempt}.runtime.json").write_text(json.dumps(runtime, indent=2) + "\n")
     stats = store / "shards" / f"stats-{shard}-a{attempt}"
-    subprocess.run([sys.executable, "-I", str(work / "scripts/course_stats.py"), "collect", "--root", str(work),
+    subprocess.run([sys.executable, "-I", str(work / "scripts/shard_stats.py"), "collect", "--root", str(work),
                     "--output", str(stats)], check=True)
     name = f"{shard}-a{attempt}.tar"
     staged = store / "shards" / f".{name}.tmp"
     with tarfile.open(staged, "w") as tar:
-        for run in [*run_dirs(work), "course-shards"]:
+        for run in [*run_dirs(work), "shards"]:
             tar.add(work / "runs" / run, arcname=f"runs/{run}")
     staged.replace(store / "shards" / name)
     receipt = {"archive": name, "sha256": sha256(store / "shards" / name), "runs": len(run_dirs(work)),
@@ -366,7 +366,7 @@ def session0_gate(work, attempt, executed):
     Every command exits 0, except the forced timeout, which exits 1, leaves exit_reason=timeout
     and no surviving process. No run may show Apptainer unpacking the SIF into a sandbox.
     """
-    timeout_id = f"course-timeout-check-a{attempt}"
+    timeout_id = f"timeout-check-a{attempt}"
     problems = []
     for item in executed:
         expected = 1 if timeout_id in item["command"] else 0
@@ -428,7 +428,7 @@ def main(argv=None):
     parser.add_argument("action", choices=("list", "images", "run", "status"))
     parser.add_argument("--group", choices=("session0", "eval", "pilot-phyclone", "pilot-conipher", "score"))
     parser.add_argument("--shard")
-    parser.add_argument("--store", type=Path, help="course store (bundle/, work/, shards/)")
+    parser.add_argument("--store", type=Path, help="cluster store (bundle/, sif/, work/, shards/)")
     parser.add_argument("--attempt", type=int, help="default: one more than the last started attempt")
     parser.add_argument("--pending", action="store_true", help="status: print only shards without a current receipt")
     args = parser.parse_args(argv)
