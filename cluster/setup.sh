@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # One-time cluster setup for the benchmark shards. It is idempotent, so rerun it after any failure.
-#   STORE=/scratch/.../phylo-bench MODULES="python/3.12 apptainer" bash "$STORE/src/cluster/setup.sh"
+#   STORE=/scratch/$USER/phylo-bench MODULES="anaconda3/2024.10" bash "$STORE/src/cluster/setup.sh"
 # MODULES lists the Lmod modules that provide Python >= 3.11 and apptainer, if the system
 # does not already have them on PATH. They are recorded in $STORE/modules, and every Slurm
 # task loads them again, because a venv built from a module needs that module's libraries.
 # pip needs internet, so run the venv step on a login node. Building the SIFs takes a few
 # CPU-minutes and about 10 GB of temporary space. If the login node's limits stop it, rerun
-# this script inside `srun -c 4 --mem 16G --pty bash`.
+# this script inside `srun -c 4 --mem 16G --pty bash`. Apptainer's build space and cache must
+# be node-local: builds fail on Lustre /scratch. They default to /tmp (override with
+# APPTAINER_TMPDIR / APPTAINER_CACHEDIR) and are removed afterwards.
 # It creates:
 #   $STORE/venv   Python venv with requirements-host.txt
 #   $STORE/sif    phyclone.sif and conipher.sif, built from the pinned archives in
@@ -33,9 +35,12 @@ source "$STORE/venv/bin/activate"
 python -m pip install -q --upgrade pip
 python -m pip install -q -r "$SRC/requirements-host.txt"
 
-mkdir -p "$STORE/tmp" "$STORE/logs" "$STORE/lists" "$STORE/apptainer-cache"
-# Keep Apptainer's build space and cache off the small home quota and the login node's /tmp.
-export APPTAINER_TMPDIR="$STORE/tmp" APPTAINER_CACHEDIR="$STORE/apptainer-cache"
+mkdir -p "$STORE/tmp" "$STORE/logs" "$STORE/lists"
+# Node-local build space and cache, per job: Apptainer builds fail on Lustre.
+scratch="/tmp/apptainer-$USER-${SLURM_JOB_ID:-$$}"
+export APPTAINER_TMPDIR="${APPTAINER_TMPDIR:-$scratch/tmp}" APPTAINER_CACHEDIR="${APPTAINER_CACHEDIR:-$scratch/cache}"
 export SINGULARITY_TMPDIR="$APPTAINER_TMPDIR" SINGULARITY_CACHEDIR="$APPTAINER_CACHEDIR"
+mkdir -p "$APPTAINER_TMPDIR" "$APPTAINER_CACHEDIR"
+trap 'rm -rf "$scratch"' EXIT
 python -I "$SRC/scripts/cluster_run.py" images --store "$STORE"
 echo "setup done. Next: STORE=$STORE PARTITION=... bash $SRC/cluster/submit.sh session0"

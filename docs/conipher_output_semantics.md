@@ -167,5 +167,5 @@ The canonical-data and pilot-readiness capability deltas still belong to the act
 [`validate-phyclone-adapters-and-pilot`](../openspec/changes/validate-phyclone-adapters-and-pilot/)
 change. The CONIPHER proposal's dependency and integration task require keeping its
 shared deltas intact and archiving PhyClone first. Emulated example evidence verifies
-correctness only; the native x86-64 Linux pilot gate remains required by the
-CONIPHER `benchmark-pilot-readiness` delta.
+correctness only; the native pilot gate (Linux x86-64 with Apptainer, on the cluster) remains
+required by the CONIPHER `benchmark-pilot-readiness` delta.

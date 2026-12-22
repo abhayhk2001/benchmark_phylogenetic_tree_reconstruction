@@ -117,5 +117,5 @@ python3 -I scripts/run_in_env.py --image phyclone \
 
 Use a new run ID or explicitly replace the previous check with `--force`. The
 validated example has 500 retained samples and 66 mutation pairs (5 forced and
-61 inferred). This is adapter evidence on emulation, not a stability or capacity
+61 inferred). This is adapter evidence from Mac emulation, not a stability or capacity
 pilot.

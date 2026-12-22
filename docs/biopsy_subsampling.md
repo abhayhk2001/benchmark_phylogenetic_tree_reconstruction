@@ -19,7 +19,7 @@ python3 -I scripts/biopsy_subsets.py --case D2-p9_wgs-p9 --size 1 --smoke
 python3 -I scripts/biopsy_subsets.py --case D2-p9_wgs-p9 --size 2 --smoke
 ```
 
-The single-biopsy run validated all five tools on this D2 case under emulation.
-The two-biopsy run validated all ten method-and-mode combinations and produced
+Under Mac emulation (correctness evidence, to be redone on the cluster), the single-biopsy run
+validated all five tools on this D2 case. The two-biopsy run validated all ten method-and-mode combinations and produced
 ten stability rows. The ledgers and stability table stay under
 `runs/biopsy-smoke/`. Native pilot timings will inform the production allocation.

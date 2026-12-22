@@ -219,11 +219,11 @@ estimator diagnostic (design D6) therefore compares estimated `m` with the neare
 
 ## Structure pilot timing (task 3.3, deferred)
 
-Ten timed structure-broad attempts (slot 0, attempts 0–4, per family) under emulation took about 5.6 s
+Ten timed structure-broad attempts (slot 0, attempts 0–4, per family) under Mac emulation took about 5.6 s
 per pearsim attempt and 2.4 s per CONIPHER attempt. None was broad. Every CONIPHER tree had root
 out-degree 2 and a node with 2 children. Every pearsim tree had node 1 as node 0's only child. The
 declared pilot (30 slots × up to 200 attempts × 6 cells) could therefore take about 18 hours here. It is
-deferred to the native x86-64 host and runs unchanged with `python3 -I scripts/d1_grid.py pilot`. The
+deferred to the native host (the cluster, through Apptainer) and runs unchanged with `python3 -I scripts/d1_grid.py pilot`. The
 driver resumes after the last finished slot and records each decision in `cell_decisions` before any
 other cell can be generated.
 

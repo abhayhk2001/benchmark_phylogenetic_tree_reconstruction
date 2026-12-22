@@ -1,47 +1,80 @@
-# Course runs on the campus cluster (PhyClone + CONIPHER, D1 + D2)
+# Benchmark shards on the Campus Cluster (Slurm + Apptainer)
 
-These are course-scope runs, a declared deviation from protocol §3.3/§17, and they are not pilot-gate evidence:
-- they run on Apptainer instead of Docker: each SIF is built from the pinned `docker save` archive, and every run checks the SIF against that archive's image ID;
-- the Slurm job cgroup enforces memory per shard, not per run;
-- each shard checks the CPU-hour budget against its own checkout only.
+Every tool runs here. Each SIF is built from a pinned `docker save` archive, and every run
+checks the SIF against that archive's image ID. The Slurm job cgroup enforces memory per shard,
+not per run, and each shard checks the CPU-hour budget against its own checkout only. The shard
+lists cover PhyClone and CONIPHER (D1 + D2) for now.
 
-Scope and statistics are as in `../../colab_course_plan.md`.
+Cluster facts: account `ahk8-ic` on partition `IllinoisComputes` (3-day walltime, 40 jobs per
+account, shared). Apptainer is in `/usr/bin`; Python ≥ 3.12 comes from `anaconda3/2024.10`.
+SSH to `icc` needs a Duo login (`ssh -fN icc` keeps a master open).
+
+## Store layout
+
+`STORE=/scratch/ahk8/phylo-bench` (Lustre, purged after about 30 days without access; never home):
+
+```
+bundle/           bundle.tar, bundle_manifest.json, images/<image>.tar (the pinned docker-save archives)
+sif/              <image>.sif built from bundle/images/<image>.tar, plus <image>.sif.json: the archive's
+                  image ID, the SIF sha256, size and mtime
+src/              cluster/, scripts/ and requirements-host.txt unpacked from bundle.tar
+venv/             host Python with requirements-host.txt (not relocatable; setup.sh rebuilds it)
+modules           the Lmod modules every task loads (written by setup.sh)
+work/<shard>/     one checkout per shard, kept across attempts
+shards/           <shard>-a<N>.started, <shard>-a<N>.tar, stats-<shard>-a<N>/, then
+                  <shard>-a<N>.receipt.json, written last
+stats-score/      shard_stats.csv and shard_tables.md from the `score` shard
+logs/, lists/     Slurm logs and the shard list of each submission
+```
+
+Every run reads `bundle/images/<image>.tar` to check its image ID, so a SIF is useless without
+its archive. The sidecar pins the SIF's size and mtime: move a SIF with `mv`, never `cp`. If the
+purge removes the SIFs, `cluster_run.py images` rebuilds them from the archives;
+`~/phylo-bench-images/` on the Mac is the durable copy.
 
 ## 1. Mac: build and copy the bundle
 
-Docker Desktop must be running. `docker save` writes the pinned images, and their IDs are checked.
+```
+cd benchmarking
+python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle --image-archives ~/phylo-bench-images
+rsync -aP ~/phylo-bench-bundle/ icc:/scratch/ahk8/phylo-bench/bundle/
+```
 
-```
-cd benchmarking && python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle
-rsync -aP ~/phylo-bench-bundle/ CLUSTER:$STORE/bundle/        # about 6 GB
-```
+`--image-archives` copies the phyclone and conipher archives and checks each against
+`envs/<image>/lock/image.json`, so Docker need not be running. Without it the bundle uses
+`docker save`, which needs the images loaded (for example right after a rebuild). pearsim and
+fastBE never enter the bundle.
 
 ## 1b. Cluster: Apptainer smoke test (while the bundle uploads)
 
-Copy `cluster/smoke_apptainer.sh` over on its own, then run it on a login node and again under `srun -c 2 -t 10`.
-It tests the exact Apptainer flags the runs use against `python:3.12-slim` and has to print `SMOKE PASSED`.
+Copy `cluster/smoke_apptainer.sh` over on its own, then run it on a login node and again under
+`srun -c 2 -t 10`. It tests the exact Apptainer flags the runs use against `python:3.12-slim`
+and must print `SMOKE PASSED`.
 
 ## 2. Cluster: one-time setup
 
-Run this on a login node. `STORE` must be on scratch or project space, not home: it needs about 2 GB per shard, and there are 36 shards.
+Run the venv step on a login node (pip needs internet). Building the SIFs needs about 10 GB of
+temporary space, and **Apptainer's build directory and cache must be node-local** (`/tmp`):
+builds fail on Lustre. `setup.sh` uses `/tmp/apptainer-$USER-<job>` by default and removes it
+afterwards. If the login node's limits stop the build, rerun `setup.sh` under
+`srun -p IllinoisComputes -A ahk8-ic -c 4 --mem 16G --pty bash`.
 
 ```
-export STORE=/scratch/users/$USER/phylo-bench   # adjust
+export STORE=/scratch/ahk8/phylo-bench
 mkdir -p $STORE/src && tar -xf $STORE/bundle/bundle.tar -C $STORE/src cluster scripts requirements-host.txt
-module avail python apptainer          # pick the names for MODULES below
-MODULES="python/3.12 apptainer" bash $STORE/src/cluster/setup.sh   # venv + SIFs in $STORE/sif
+MODULES="anaconda3/2024.10" bash $STORE/src/cluster/setup.sh   # venv + SIFs in $STORE/sif
 ```
 
 ## 3. Session 0 (gate), then production
 
 ```
-export PARTITION=secondary ACCOUNT=...           # from sinfo / sacctmgr; WALLTIME defaults to 04:00:00
+export PARTITION=IllinoisComputes ACCOUNT=ahk8-ic    # WALLTIME defaults to 04:00:00
 bash $STORE/src/cluster/submit.sh session0
 ```
 
 Session 0 passes when its log under `$STORE/logs/` ends with `SESSION0 GATE PASSED`. The receipt
-`$STORE/shards/session0-a1.receipt.json` lists any `gate_problems`. The driver computes the verdict: every
-command exits 0, except the forced timeout, which must exit 1 and leave `exit_reason=timeout`.
+`$STORE/shards/session0-a1.receipt.json` lists any `gate_problems`. The driver computes the verdict:
+every command exits 0, except the forced timeout, which must exit 1 and leave `exit_reason=timeout`.
 
 It covers:
 - the unit tests;
@@ -50,44 +83,63 @@ It covers:
 - the forced 5 s timeout, which must leave a record with `exit_reason=timeout`;
 - two concurrent runs, each with a private `/tmp`.
 
-Before production, check `daemonless.cpus_pinned` and the `taskset` list in one `execution.json` under `$STORE/work/session0/runs/`.
+Before production, check `daemonless.cpus_pinned` and the `taskset` list in one `execution.json`
+under `$STORE/work/session0/runs/`.
 
-**Canary.** Run one small eval shard before the arrays. A systematic Apptainer problem would otherwise be
-recorded as a scientific failure in every shard, and the runners reuse those outcomes.
+**Canary.** Run one small eval shard before the arrays. A systematic Apptainer problem would
+otherwise be recorded as a scientific failure in every shard, and the runners reuse those outcomes.
 
 ```
 SHARDS=eval-D2-p2_wgs-p2 bash $STORE/src/cluster/submit.sh eval
 ```
 
-Check its log and the outcomes under `work/eval-D2-p2_wgs-p2/runs/*/result.json`. If it failed for an
-infrastructure reason, delete `work/eval-D2-p2_wgs-p2` and `shards/eval-D2-p2_wgs-p2-a*` (it has no valid
-results), fix the cause, and run the canary again. If the log shows `module: command not found`, change the first
-line of `shard.sbatch` to `#!/bin/bash -l`.
+Check its log, the outcomes under `work/eval-D2-p2_wgs-p2/runs/*/result.json`, and its scores
+under `work/eval-D2-p2_wgs-p2/runs/evaluation-smoke/`. Check the shard's peak memory against
+`--mem=8G` (`sacct -j <job> -o MaxRSS`), because it now also scores. If it failed for an
+infrastructure reason, delete `work/eval-D2-p2_wgs-p2` and `shards/eval-D2-p2_wgs-p2-a*` (it has
+no valid results), fix the cause, and run the canary again. If the log shows
+`module: command not found`, change the first line of `shard.sbatch` to `#!/bin/bash -l`.
 
 Then submit the arrays:
 
 ```
-bash $STORE/src/cluster/submit.sh eval              # 14 shards (8 D1 + 6 D2), 1 CPU: D1 accuracy + D2 concordance (core)
-bash $STORE/src/cluster/submit.sh pilot-conipher    # 10 shards, 1 CPU (best effort)
-bash $STORE/src/cluster/submit.sh pilot-phyclone    # 10 shards, 4 CPUs (best effort)
+bash $STORE/src/cluster/submit.sh eval              # 14 shards (8 D1 + 6 D2), 1 CPU
+bash $STORE/src/cluster/submit.sh pilot-conipher    # 10 shards, 1 CPU
+bash $STORE/src/cluster/submit.sh pilot-phyclone    # 10 shards, 4 CPUs
 $STORE/venv/bin/python -I $STORE/src/scripts/cluster_run.py status --store $STORE
 ```
 
-**Walltime.** In the PhyClone pilot, inference and summaries are each capped at 3600 s. A 4-job
-`pilot-phyclone` shard can therefore need about 8 h in the worst case. If the partition allows it, submit that group with
-`WALLTIME=08:00:00`. Native runs are expected to be far faster than the emulated history.
+**Walltime.** In the PhyClone pilot, inference and summaries are each capped at 3600 s (the
+project's own limit in `manifests/phyclone_panel.json`, not a Slurm one). A 4-job
+`pilot-phyclone` shard can therefore need about 8 h in the worst case; submit that group with
+`WALLTIME=08:00:00` or more. Scoring adds about 17 s per outcome to each shard.
 
-**Resume.** If a shard hit the walltime, run the same `submit.sh` line again once `squeue -u $USER` is clear for that group. Each new attempt resumes in the shard's checkout.
+**Resume.** If a shard hit the walltime, run the same `submit.sh` line again once
+`squeue -u $USER` is clear for that group. Each new attempt resumes in the shard's checkout and
+moves partial run dirs (no `execution.json`) aside.
 
 **Failures.**
 - Scientific failures (timeout, crash, unsupported input) are kept and never rerun.
-- An infrastructure failure shows as Apptainer errors (`FATAL:` lines) in `work/<shard>/runs/<run>/meta/stderr.log`. Move that run dir aside by hand, record why, and resubmit.
+- An infrastructure failure shows as Apptainer errors (`FATAL:` lines) in
+  `work/<shard>/runs/<run>/meta/stderr.log`. Move that run dir aside by hand, record why, and resubmit.
 
-## 4. Score and bring the results home
+## 4. Bring the results home, then merge and score on the Mac
+
+Copy every shard home as soon as its receipt appears; nothing is read before it is on the Mac.
 
 ```
-bash $STORE/src/cluster/submit.sh score   # merges every receipt, scores, writes $STORE/stats-score/
-rsync -aP CLUSTER:$STORE/stats-score/ ../runs-cluster/stats-score/    # project root, never benchmarking/runs/
+bash cluster/sync.sh          # on the Mac, from benchmarking/; loops until no phylo-bench job is queued
+python3 -I scripts/cluster_run.py run --shard score --store ../runs-cluster
 ```
 
-`shard_stats.csv` and `shard_tables.md` are the inputs for the report.
+`sync.sh` checks each archive's SHA-256 against its receipt before it writes the receipt locally.
+Its settings come from the environment: `HOST` (icc), `CLUSTER_USER` (ahk8), `REMOTE`
+(`/scratch/$CLUSTER_USER/phylo-bench`), `JOB_NAME` (phylo-bench), `LOCAL` (`../runs-cluster`)
+and `INTERVAL` (300 s).
+
+Each eval and pilot shard scored its own outcomes, and its archive carries
+`runs/evaluation-smoke/`. The merge needs `../runs-cluster/bundle` to point at the bundle the
+shards ran from. It restores every receipt-verified archive, reuses the cached scores (keyed
+by content hashes, not paths) and writes `shard_stats.csv` and `shard_tables.md` to
+`../runs-cluster/stats-score/`. The same merge can run on the cluster as the `score` shard
+(`submit.sh score`).

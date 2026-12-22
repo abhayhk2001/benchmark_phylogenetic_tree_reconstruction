@@ -181,7 +181,7 @@ after them. The panel copies the PhyClone source selections and hashes; archived
 tool inputs or outputs never select cases, partitions or search settings (change
 design, “Cross-check framing”). Both official example execution records report
 emulation. They provide correctness evidence only: task 4.3 and 4.4 require native
-x86-64 Linux, `emulated: false`, and remain open until such records exist.
+Linux x86-64 records from the cluster (`emulated: false`) and remain open until such records exist.
 
 [pt-main]: https://github.com/morrislab/pairtree/blob/13e33dd5e100f515dc411d6251c10c2aa4844da7/bin/pairtree#L19-L166
 [pt-input]: https://github.com/morrislab/pairtree/blob/13e33dd5e100f515dc411d6251c10c2aa4844da7/lib/inputparser.py#L23-L77

@@ -10,7 +10,7 @@ Also active: [shared input policy and evaluation core](openspec/changes/freeze-s
 Also active: [fresh D1 grid and evaluation panel locks](openspec/changes/generate-fresh-d1-grid-and-lock-evaluation-panels/).
 Also active: [count-bootstrap resampler](openspec/changes/add-count-bootstrap-resampler/) and
 [resampling support and consensus selection](openspec/changes/add-resampling-support-and-consensus-selection/)
-(library code and emulated smoke complete; production runs pending).
+(library code complete; production runs pending).
 
 Additional OpenSpec changes:
 
@@ -21,36 +21,89 @@ Additional OpenSpec changes:
 5. [Main-benchmark runner](openspec/changes/add-main-benchmark-runner/) (§11.3, §17, §22)
 6. [Figures, tables and reproduction](openspec/changes/add-figures-tables-and-reproduction/) (§21–23)
 
+## Where things run
+
+Every tool runs on the Campus Cluster (Slurm + Apptainer). The Mac builds the images,
+prepares the data, builds the bundle, and scores and reports on copies of the results.
+
+| Step | Where | How |
+|---|---|---|
+| Build and lock the images | Mac, Docker | `scripts/build_images.sh`; Docker only builds images, it never runs a tool |
+| Archive the images | Mac | `docker save` to `~/phylo-bench-images/<name>.tar` (the durable copy) |
+| Bundle code, data and images | Mac | `scripts/cluster_bundle.py --image-archives ~/phylo-bench-images` |
+| Build SIFs, run shards | Cluster | `cluster/setup.sh`, `cluster/submit.sh` (see [cluster/README.md](cluster/README.md)) |
+| Copy results home | Mac | `cluster/sync.sh` (SHA-256 checked) into `../runs-cluster/` |
+| Merge, score, report | Mac, host Python | `scripts/cluster_run.py run --shard score --store ../runs-cluster` |
+
+`scripts/run_in_env.py` refuses to run without `BENCH_BACKEND=apptainer`, so a tool
+command started on the Mac fails with a message. Panel checks, scoring
+(`shard_stats.py`, `evaluate.py`), reports and the unit tests are host Python and run
+anywhere.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `envs/pins.json` | Upstream repositories and pinned commits (single source of truth) |
 | `envs/<image>/` | `Dockerfile`, `requirements.in`, `example*.sh`, `lock/` (resolved + installed package sets, `image.json`) |
-| `envs/src/` | Pinned upstream checkouts (git-ignored; example inputs are mounted from here) |
+| `envs/src/` | Pinned upstream checkouts (git-ignored; Docker build contexts and example inputs) |
 | `manifests/sources.json` | Dataset manifest (Zenodo IDs, sizes, MD5, roles, licences) |
-| `scripts/` | Preflight, build, run wrapper, acquisition, inventories, D3 audit, status report |
+| `scripts/` | Image build and locks, run wrapper, adapters and runners, acquisition, inventories, D3 audit, cluster driver |
+| `cluster/` | Slurm setup, submission, the shard job, the Apptainer smoke test and `sync.sh` |
 | `data/raw`, `data/extracted` | Verified downloads and safe-extracted archives (git-ignored) |
 | `runs/<run-id>/` | Wrapped executions: `out/`, `meta/` logs, `execution.json` (git-ignored) |
-| `reports/` | Inventories, D3 eligibility, `foundation_status.md` |
+| `reports/` | Inventories, D3 eligibility, count-resampling ρ, grid generation; tool reports are regenerated from native results |
 
-## Reproduce
+## Build the images (Mac)
 
 ```sh
-scripts/preflight.sh                      # runtime, arch/emulation, disk, memory
 scripts/fetch_sources.sh                  # clone upstream sources at pinned commits
 scripts/build_images.sh                   # build all bench/<image>:latest (linux/amd64)
-for s in envs/*/example*.sh; do "$s"; done # official examples -> runs/*/execution.json
+for n in phyclone conipher pairtree orchard fastbe pearsim pyclone-vi tracerx-sim inspect; do
+  docker save "bench/$n:latest" -o ~/phylo-bench-images/$n.tar
+done
+```
+
+Check each archive against its lock with `run_in_env.archive_identity(<tar>)["Id"]` and
+`envs/<name>/lock/image.json`, and record the SHA-256 values in `~/phylo-bench-images/SHA256SUMS`.
+Rebuilding an image gives a new image ID, so the archives, not Docker, are the source of truth.
+Re-locking (only when intentionally changing versions): `scripts/lock_python.sh <image>` and
+`scripts/lock_conda.sh`.
+
+## Prepare the data (Mac)
+
+```sh
 python3 -I scripts/check_manifest.py      # manifest completeness
 python3 -I scripts/acquire.py             # download + verify + extract (rerun = reuse)
 python3 -I scripts/inventory.py           # D1/D2 role-separated inventories
 scripts/d3_audit.sh                       # D3 eligibility -> reports/d3_eligibility.{md,json}
-python3 -I scripts/foundation_status.py   # reports/foundation_status.md
-python3 -I -m unittest discover -s tests  # acquisition and adapter fixtures
+python3 -I -m unittest discover -s tests  # host-side unit tests; no container needed
 ```
 
-Re-locking (only when intentionally changing versions): `scripts/lock_python.sh <image>` and
-`scripts/lock_conda.sh`.
+## Run on the cluster
+
+```sh
+python3 -I scripts/cluster_bundle.py --output ~/phylo-bench-bundle --image-archives ~/phylo-bench-images
+rsync -aP ~/phylo-bench-bundle/ icc:/scratch/ahk8/phylo-bench/bundle/   # the cluster STORE
+```
+
+The bundle holds the tracked code, an explicit D1/D2 case allowlist and the phyclone and
+conipher archives. It refuses any D3 path and never carries pearsim or fastBE data or
+images. On the cluster, `cluster/setup.sh` builds a SIF from each archive, and
+`cluster/submit.sh` submits Slurm arrays of shards; see [cluster/README.md](cluster/README.md).
+The shard lists cover PhyClone and CONIPHER for now.
+
+Each eval and pilot shard scores its own outcomes before its archive is written. Bring
+the archives home and merge them on the Mac:
+
+```sh
+bash cluster/sync.sh                      # until no phylo-bench job is queued; --once for one pass
+python3 -I scripts/cluster_run.py run --shard score --store ../runs-cluster
+```
+
+`../runs-cluster/bundle` must point at the bundle the shards ran from. The merge reuses
+the scores computed in the shards (they are cached by content hash) and writes
+`shard_stats.csv` and `shard_tables.md` to `../runs-cluster/stats-score/`.
 
 ## Running a tool
 
@@ -59,9 +112,16 @@ python3 -I scripts/run_in_env.py --image pairtree --run-id my-run --input path/t
   --cpus 1 --memory 6g --setting chains=1 -- pairtree --seed 1 --parallel 1 ... /out/result.npz
 ```
 
-Inputs are mounted read-only at `/inputs/<basename>`. Outputs go to `/out`, which is `runs/<run-id>/out`.
-Add `--timeout SECONDS` for a wall-clock safety limit; a timeout removes the container
-and retains its execution record and partial outputs.
+It needs `BENCH_BACKEND=apptainer`, `BENCH_IMAGE_ARCHIVES` (the folder of `<name>.tar`
+archives) and `BENCH_SIF_DIR` (the SIFs and their sidecars); `cluster_run.py` sets all
+three in every shard. Every run checks the archive's image ID and that the SIF was built
+from it. Inputs are bound read-only at `/inputs/<basename>`. Outputs go to `/out`, which
+is `runs/<run-id>/out`. Add `--timeout SECONDS` for a wall-clock safety limit; a timeout
+kills the run's process group and retains its execution record and partial outputs.
+
+The tool commands in the sections below run the same way: in a shard, or on a compute
+node with those three variables set. The pilot phases also require a native host
+(Linux x86-64 with Apptainer), and the runners refuse records with `"emulated": true`.
 
 ## PhyClone validation and pilot
 
@@ -76,14 +136,14 @@ python3 -I scripts/load_cases.py
 python3 -I scripts/load_d3.py             # inspect image; identifiers stay local
 python3 -I scripts/run_phyclone.py validation
 python3 -I scripts/phyclone_reports.py
-python3 -I scripts/run_phyclone.py pilot --input-policy v2  # requires native x86-64 Linux
+python3 -I scripts/run_phyclone.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
 openspec validate validate-phyclone-adapters-and-pilot --strict
 ```
 
 The runner verifies and reuses completed inputs/executions; it retains classified
 failures and never deletes existing runs. Validation uses reduced inference effort
-for adapter correctness. Only native x86-64 Linux evidence can establish pilot
-capacity or inference stability. Full-benchmark B = 100 and 20–30 tumours per cell
+for adapter correctness. Only native pilot records (`"emulated": false`) can establish
+pilot capacity or inference stability. Full-benchmark B = 100 and 20–30 tumours per cell
 remain provisional pending comparator pilots. Reports are aggregate summaries;
 canonical cases, clustering artifacts, and relationship tables stay in ignored paths.
 
@@ -102,18 +162,17 @@ python3 -I scripts/conipher_crosscheck.py
 python3 -I scripts/run_conipher.py example-parity
 python3 -I scripts/conipher_checks.py
 python3 -I scripts/run_conipher.py validation
-python3 -I scripts/run_conipher.py pilot --input-policy v2  # requires native x86-64 Linux
+python3 -I scripts/run_conipher.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
 python3 -I scripts/conipher_reports.py
 openspec validate validate-conipher-adapters-and-pilot --strict
 ```
 
-The [adapter report](reports/conipher_adapter_validation.md) accounts for all 26
-declared case/mode outcomes, including retained failures. The
-[pilot report](reports/conipher_pilot.md) keeps native timing and settings gates
-open until the 21 native inference/extraction pairs and stability assessment are
-complete. Emulated results establish correctness only. Seed variation,
-alternative-tree support and future count-bootstrap stability are separate
-quantities. Neither active adapter change is archived by this workflow.
+`conipher_reports.py` writes the adapter report, which accounts for all 26 declared
+case/mode outcomes including retained failures, and the pilot report, which keeps the
+native timing and settings gates open until the 21 native inference/extraction pairs
+and the stability assessment are complete. Both are regenerated from native cluster
+results. Seed variation, alternative-tree support and future count-bootstrap stability
+are separate quantities. Neither active adapter change is archived by this workflow.
 
 ## Pairtree and Orchard validation and pilots
 
@@ -130,30 +189,20 @@ python3 -I scripts/run_pairtree.py example-parity
 python3 -I scripts/run_orchard.py example-parity
 python3 -I scripts/run_pairtree.py validation
 python3 -I scripts/run_orchard.py validation
-python3 -I scripts/run_pairtree.py pilot --input-policy v2  # requires native x86-64 Linux
-python3 -I scripts/run_orchard.py pilot --input-policy v2   # requires native x86-64 Linux
+python3 -I scripts/run_pairtree.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
+python3 -I scripts/run_orchard.py pilot --input-policy v2   # native host (Linux x86-64 + Apptainer)
 python3 -I scripts/pairtree_orchard_reports.py
 openspec validate validate-pairtree-orchard-adapters-and-pilot --strict
 ```
 
-The [Pairtree](reports/pairtree_adapter_validation.md) and
-[Orchard](reports/orchard_adapter_validation.md) adapter reports account for the
-26 declared outcomes per tool, including classified retained failures. Their
-[Pairtree](reports/pairtree_pilot.md) and [Orchard](reports/orchard_pilot.md) pilot
-reports keep the 40-job and 21-job native gates open. Emulated timings establish
-correctness only and do not support a settings or capacity recommendation.
-Native support, seed variation, and future count-bootstrap stability remain
-separate. One-copy frequency/ω estimation versus multiplicity-aware estimation,
+`pairtree_orchard_reports.py` writes the Pairtree and Orchard adapter reports, which
+account for the 26 declared outcomes per tool including classified retained failures,
+and their pilot reports, which keep the 40-job and 21-job native gates open. All four
+are regenerated from native cluster results. Native support, seed variation, and future
+count-bootstrap stability remain separate. One-copy frequency/ω estimation versus multiplicity-aware estimation,
 and the fractional-copy-number eligibility policy, remain open decisions for the
 settings freeze. B = 100 and 20–30 tumours per cell remain provisional. Archive
 this change only after both native pilots and the preceding adapter changes.
-
-Qualification retained all 26 outcomes per tool: Pairtree has 24 validated,
-one K100-oracle timeout and one expected noise-oracle unsupported input; Orchard
-has 25 validated and the expected unsupported input. All 25 exported input
-artifacts have matching inference-input checksums across both tools. The full
-166-test suite, all three panel checks and strict OpenSpec validation passed at
-that original qualification.
 
 ## fastBE validation and qualification amendments
 
@@ -172,35 +221,27 @@ python3 -I scripts/run_fastbe.py example-parity
 python3 -I scripts/run_fastbe.py validation
 python3 -I scripts/amendments_panel.py check
 python3 -I scripts/amendments_panel.py run
-python3 -I scripts/run_fastbe.py pilot --input-policy v2  # requires native x86-64 Linux
+python3 -I scripts/run_fastbe.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
 python3 -I scripts/fastbe_reports.py
 python3 -I scripts/fastbe_reports.py --check
 openspec validate validate-fastbe-adapter-and-resolve-qualification-findings --strict
 ```
 
-See the [adapter validation](reports/fastbe_adapter_validation.md),
-[native pilot gate](reports/fastbe_pilot.md), and
-[separate amendment outcomes](reports/qualification_amendments.md). fastBE's
-single best-fit tree is a representative; native support is not applicable.
+`fastbe_reports.py` writes the adapter validation, the native pilot gate and the
+separate amendment outcomes from native results. fastBE's single best-fit tree is a
+representative; native support is not applicable.
 Native parsing has a 300-second validation cap; shared mutation-pair export is
 separate host postprocessing, as for the other adapters.
 
-All 26 original fastBE outcomes are retained: 25 validated and the declared
-noise-oracle unsupported input. All nine fastBE amendments validated, including
-the repaired noise-oracle case. The full 217-test suite, checks for all five tool
-panels and the amendment manifest, strict OpenSpec validation, and exact report
-regeneration pass. Restricted artifacts remain outside tracked/distributable paths.
+Restricted artifacts remain outside tracked/distributable paths. The fastBE image
+is local-only (see Restrictions), so the fastBE runs need a decision on where they run.
 
 The [amendment manifest](manifests/qualification_amendments.json) preserves all
 original panel hashes. It adds noise-oracle reruns, positive loss/CN-error levels
 0.1 and 0.2, and the two PhyClone oracle reruns under a harmonized 900-second
-inference cap. All 47 amendment outcomes are retained: 46 validated and the
-PhyClone K100-oracle rerun timed out at 900 seconds; the hard-case oracle rerun
-validated. Original qualification counts remain separate. Only synthetic-oracle
+inference cap. Original qualification counts and amendment outcomes stay separate. Only synthetic-oracle
 mode excludes truth clone −1 with reason
 `oracle_truth_noise`; all such pairs stay unresolved against the fixed universe.
-The noise estimated-mode zero inferred coverage is correct: all 696 retained
-mutations share one cluster, while the 330,055 non-forced pairs involve exclusions.
 The [canonical schema](docs/canonical_schema.md) records the denominators and flags.
 
 Licence requests were submitted on 2026-11-21 (America/Chicago) for
@@ -216,8 +257,8 @@ The [v2 manifest](manifests/input_policy_v2.json) pins additive qualification
 inputs under the [shared input policy](docs/input_policy.md). The
 [reference rules](docs/reference_semantics.md) and
 [metric definitions](docs/evaluation_metrics.md) specify the evaluation-only
-inputs and scorer. Requalification status is in the
-[input-policy report](reports/input_policy_amendment.md).
+inputs and scorer. `input_policy_panel.py report` writes the requalification
+status from native results.
 
 ```sh
 python3 -I scripts/input_policy_panel.py prepare  # rebuild ignored v2 inputs from local frozen inputs if needed
@@ -255,14 +296,14 @@ structure pilot. The [generation report](reports/d1_grid_generation.md) shows
 the available receipts. Run it again after the pilot and after grid generation.
 
 ```sh
-python3 -I scripts/d1_grid.py pilot                                  # native x86-64 Linux host
+python3 -I scripts/d1_grid.py pilot                                  # native host (cluster)
 python3 -I scripts/d1_grid.py generate --family pearsim --cell anchor # on the native host after the pilot
 python3 -I scripts/d1_grid.py generate --family conipher --cell anchor
 python3 -I scripts/load_cases.py --d1-grid d1-grid
 python3 -I scripts/evaluation_panels.py create                       # one-time lock after the pilot
 python3 -I scripts/evaluation_panels.py check
 python3 -I scripts/evaluation_panels.py check --case D1-d1g-pearsim-anchor-00 --panel primary_grid
-python3 -I scripts/grid_smoke.py                                     # locked and loaded anchor slots, emulated
+python3 -I scripts/grid_smoke.py                                     # locked and loaded anchor slots
 openspec validate generate-fresh-d1-grid-and-lock-evaluation-panels --strict
 ```
 
@@ -307,14 +348,14 @@ main settings manifest.
 
 ### D1 and D2 native preparation
 
-Run `scripts/preflight.sh` on the target x86-64 Linux host and confirm Docker
-reports native `linux/amd64` execution. Bring the pinned Docker images and the
+The cluster is the native host: session 0 (see [cluster/README.md](cluster/README.md))
+checks it before any production shard. Bring the pinned image archives and the
 ignored D1/D2 inputs in `data/canonical-v2/` and `data/derived-v2/`. The v2
 pilots verify the frozen panel hashes and each selected input and can run from
 those prepared inputs. The CONIPHER increased-effort pilot also needs the
 verified `runs/conipher_path_parity.json` receipt and the pinned example input
-at `envs/src/CONIPHER/inst/extdata/input_table.tsv`. Keep fastBE and Pearsim
-images local under the restrictions below.
+at `envs/src/CONIPHER/inst/extdata/input_table.tsv`; the bundle carries both. Keep
+fastBE and Pearsim images local under the restrictions below.
 
 The five v2 tool pilots and the D1 structure pilot can start from the existing
 manifests. After the structure pilot, generate and load the fresh D1 cases
@@ -334,8 +375,7 @@ python3 -I scripts/benchmark.py status --plan "$plan"
 Each plan command prints the path to assign to `plan`. The runner keeps native
 outputs and their hashes and resumes from verified records. The tracked settings
 template is unfrozen pending all five native pilot reports. The panel lock also
-awaits the native D1 structure pilot. An emulated fixture verified the PhyClone,
-Pairtree and Orchard convergence artifacts.
+awaits the native D1 structure pilot.
 
 ## Additional diagnostics
 
@@ -347,8 +387,8 @@ python3 -I scripts/recommended_workflow.py --case D1-CONIPHER_No-Noise-LTXSIM001
 ```
 
 The agreement example uses one original-input table from each method. The
-execution summary includes emulated outcomes in failure accounting and sizes
-jobs from native x86-64 Linux records.
+execution summary counts every outcome in failure accounting and sizes jobs only
+from native (`"emulated": false`) records.
 
 The recommended-workflow smoke records the clusterer used by each method. Effort
 and budget plans require the robustness plan, uncertainty panel, and native
@@ -364,13 +404,14 @@ python3 -I scripts/reference_pairs.py --canonical-root data/canonical --case D3-
 
 The cohort loader reproduced the eligibility audit. Its report contains aggregate
 eligibility counts. D3 canonical cases, pair references, and the case-key
-resolution file stay under ignored local paths.
+resolution file stay under ignored local paths. The `--published` reference runs
+the `inspect` image through `run_in_env.py`, so it needs the Apptainer backend; the
+cluster bundle refuses D3 paths, so where D3 runs is still to be decided.
 [D3 cohort loading report](reports/d3_cohort_loading.md)
 
 `biopsy_subsets.py` draws reproducible subsets from a declared case and size.
 `common-cluster` uses the full-data partition. `available-data` reclusters using
-the retained biopsies. The single-biopsy D2 smoke validated all five tools on
-emulation. [Biopsy smoke commands and panel decisions](docs/biopsy_subsampling.md)
+the retained biopsies. [Biopsy smoke commands and panel decisions](docs/biopsy_subsampling.md)
 
 ## Figure and table fixtures
 
@@ -397,5 +438,5 @@ scoring, a workflow figure, and a method table on CC BY 4.0 inputs.
 - **fastBE** (no stated licence) and **pearsim** (no licence file): the `fastbe` and `pearsim` images
   are local-only. Do not push them to a registry or distribute them until permission is confirmed.
   Confirmation is deferred to the user (2026-11-30) and is not an open benchmark gate.
-- Timings measured on Apple Silicon are emulated (`"emulated": true` in `execution.json`). Use them
-  for validation only, never for sizing the benchmark.
+- Any record with `"emulated": true` in `execution.json` (an image run on a non-amd64 host) is for
+  validation only, never for sizing the benchmark.

@@ -64,7 +64,7 @@ The secondary metrics refit each representative against the same eligible origin
 python3 -I scripts/execution_summary.py
 ```
 
-The execution summary counts all recorded outcomes and groups observed runtime, CPU-hours, and peak RSS by tool, dataset, stratum, and phase. Native sizing includes only native x86-64 Linux records.
+The execution summary counts all recorded outcomes and groups observed runtime, CPU-hours, and peak RSS by tool, dataset, stratum, and phase. Native sizing includes only native records (`"emulated": false`, from the cluster).
 
 `recommended-workflow` uses integrated PyClone 0.13.1 for CONIPHER, PyClone-VI
 for PhyClone, and `clustervars` for Pairtree and Orchard. fastBE receives the
@@ -84,7 +84,7 @@ wall time at the allotted CPU seconds divided by the allocated cores, within the
 native safety cap. Extraction has its own measured resource record. fastBE
 contributes one baseline per comparison.
 
-The emulated CONIPHER no-noise smoke validated PhyClone, Pairtree, Orchard, and
+The CONIPHER no-noise smoke under Mac emulation (to be redone on the cluster) validated PhyClone, Pairtree, Orchard, and
 fastBE. CONIPHER reached the 900-second cap during integrated PyClone clustering.
 An isolated retry used the same inference settings and seed with a 3,600-second
 cap. It validated CONIPHER's inference and extraction, and its integrated
