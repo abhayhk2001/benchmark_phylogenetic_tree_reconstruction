@@ -143,27 +143,22 @@ class RunnerTests(unittest.TestCase):
     def test_unqualified_direct_path_and_emulated_host_cannot_pass_pilot(self):
         with self.assertRaisesRegex(runner.CaseFailure, "parity evidence"):
             runner.require_parity()
-        with mock.patch.object(runner.platform, "system", return_value="Darwin"), \
+        import run_in_env
+        with mock.patch.object(run_in_env.platform, "system", return_value="Darwin"), \
                 mock.patch.object(runner.subprocess, "run") as launch:
             self.assertFalse(runner.native_host())
             launch.assert_not_called()
 
-    def test_daemonless_backend_passes_host_gate_without_docker_daemon(self):
+    def test_host_gate_needs_linux_x86_64_and_apptainer_without_docker(self):
         import run_in_env
-        with mock.patch.object(runner.platform, "system", return_value="Linux"), \
-                mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
-                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "apptainer"}), \
-                mock.patch.object(run_in_env.shutil, "which", return_value="/usr/local/bin/apptainer"), \
-                mock.patch.object(runner.subprocess, "run") as launch:
-            self.assertTrue(runner.native_host())
-            launch.assert_not_called()
-        with mock.patch.object(runner.platform, "system", return_value="Linux"), \
-                mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
-                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "apptainer"}), \
-                mock.patch.object(run_in_env.shutil, "which", return_value=None), \
-                mock.patch.object(runner.subprocess, "run") as launch:
-            launch.return_value.returncode = 1
-            self.assertFalse(runner.native_host())  # apptainer missing: falls back to the Docker check
+        for binary, expected in (("/usr/local/bin/apptainer", True), (None, False)):
+            with self.subTest(binary=binary), \
+                    mock.patch.object(run_in_env.platform, "system", return_value="Linux"), \
+                    mock.patch.object(run_in_env.platform, "machine", return_value="x86_64"), \
+                    mock.patch.object(run_in_env.shutil, "which", return_value=binary), \
+                    mock.patch.object(runner.subprocess, "run") as launch:
+                self.assertEqual(runner.native_host(), expected)
+                launch.assert_not_called()  # no `docker info` fallback
 
     def test_source_panel_change_blocks_each_new_case_before_launch(self):
         self.panel["source_panel"] = {"path": "manifests/phyclone_panel.json", "sha256": "frozen"}

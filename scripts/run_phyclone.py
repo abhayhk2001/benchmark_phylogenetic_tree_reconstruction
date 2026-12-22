@@ -18,7 +18,6 @@ import argparse
 import itertools
 import json
 from pathlib import Path
-import platform
 import subprocess
 import sys
 
@@ -28,7 +27,7 @@ import evaluation_panels
 import phyclone_native as native
 import phyclone_preprocess as prep
 import phyclone_panel
-from run_in_env import checksum_tree, daemonless_backend, require_local_inputs
+from run_in_env import checksum_tree, native_host, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -246,15 +245,6 @@ def run_case(panel, entry, mode, variant, phase="validation", naive=False, lock_
     (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result
-
-
-def native_host():
-    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
-        return False
-    if daemonless_backend():  # execution records still gate emulated=false and an amd64 container
-        return True
-    proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
-    return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
 
 
 def main(argv=None):

@@ -1,4 +1,4 @@
-"""Course bundle allowlist: restricted data never enters the Colab bundle."""
+"""Cluster bundle allowlist: restricted data and local-only images never enter the bundle."""
 import hashlib
 import io
 import json
@@ -90,6 +90,27 @@ class CourseBundleTests(unittest.TestCase):
             self.docker_save(source, ["base", "app", "app"])
             with self.assertRaises(ValueError):
                 course_bundle.flatten_oci_archive(source, Path(tmp) / "copy.tar")
+
+    def test_image_archives_copy_only_pinned_bundle_images(self):
+        from test_run_in_env import write_archive
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output, root = Path(tmp) / "archives", Path(tmp) / "images", Path(tmp) / "root"
+            source.mkdir()
+            output.mkdir()
+            digests = {name: write_archive(source / f"{name}.tar") for name in ("phyclone", "pearsim", "fastbe")}
+            (root / "envs/phyclone/lock").mkdir(parents=True)
+            (root / "envs/phyclone/lock/image.json").write_text(json.dumps({"image_id": digests["phyclone"]}))
+            digest = course_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
+            self.assertEqual(digest, course_bundle.sha256(source / "phyclone.tar"))
+            for local_only in ("pearsim", "fastbe"):  # present in the archive folder, never copied
+                with self.subTest(image=local_only), self.assertRaisesRegex(ValueError, "may not enter"):
+                    course_bundle.add_image(root, local_only, output / f"{local_only}.tar", source)
+            self.assertEqual(sorted(p.name for p in output.iterdir()), ["phyclone.tar"])
+            (root / "envs/phyclone/lock/image.json").write_text(json.dumps({"image_id": "sha256:" + "9" * 64}))
+            with self.assertRaisesRegex(ValueError, "not the pinned"):
+                course_bundle.add_image(root, "phyclone", output / "phyclone.tar", source)
+            self.assertFalse((output / "phyclone.tar").exists())  # a stale copy is not left behind
+        self.assertFalse(set(course_bundle.IMAGES) & set(course_bundle.LOCAL_ONLY))
 
     def test_allowlist_has_no_d3_cases(self):
         self.assertFalse([case for case in course_bundle.D1_CASES + course_bundle.D2_CASES if case.startswith("D3")])

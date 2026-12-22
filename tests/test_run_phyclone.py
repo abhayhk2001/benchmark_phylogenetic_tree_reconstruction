@@ -200,17 +200,16 @@ class RunnerTests(unittest.TestCase):
         self.panel["phyclone_settings"]["outlier_configuration"]["status"] = "pending-task-3.1-cross-check"
         with self.assertRaisesRegex(runner.CaseFailure, "has not passed"):
             runner.settings_for(self.panel, self.variant, self.mode, False)
-        with mock.patch.object(runner.platform, "system", return_value="Darwin"), \
+        import run_in_env
+        with mock.patch.object(run_in_env.platform, "system", return_value="Darwin"), \
                 mock.patch.object(runner.subprocess, "run") as launch:
             self.assertFalse(runner.native_host())
             launch.assert_not_called()
-        import run_in_env
-        with mock.patch.object(runner.platform, "system", return_value="Linux"), \
-                mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
-                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "apptainer"}), \
+        with mock.patch.object(run_in_env.platform, "system", return_value="Linux"), \
+                mock.patch.object(run_in_env.platform, "machine", return_value="x86_64"), \
                 mock.patch.object(run_in_env.shutil, "which", return_value="/usr/local/bin/apptainer"), \
                 mock.patch.object(runner.subprocess, "run") as launch:
-            self.assertTrue(runner.native_host())  # daemonless backend: no `docker info`
+            self.assertTrue(runner.native_host())  # Apptainer host: no `docker info`
             launch.assert_not_called()
         run_id = "phyclone-tiny-pilot-inference"
         path, record = self.record(run_id=run_id, settings={"phase": "pilot"})

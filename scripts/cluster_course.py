@@ -306,8 +306,8 @@ def _run_locked(store, shard, attempt):
     executed = []
     for command in commands(shard, attempt):
         unit_tests = not isinstance(command, tuple) and command[1:3] == ["-m", "unittest"]
-        # Unit tests run without any BENCH_* variable: the Docker-path tests keep testing the Docker
-        # path, and the fixtures never see the real $STORE/sif or bundle images.
+        # Unit tests run without any BENCH_* variable, so the fixtures never see the real $STORE/sif
+        # or bundle images.
         command_env = {k: v for k, v in env.items() if not k.startswith("BENCH_")} if unit_tests else env
         executed += execute(command, work / "tests" if unit_tests else work, command_env)
 

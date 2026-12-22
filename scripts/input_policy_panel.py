@@ -8,14 +8,13 @@ import fcntl
 import importlib
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import amendments_panel
 import canonical as c
-from run_in_env import daemonless_backend
+from run_in_env import backend_problem
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = Path("manifests/input_policy_v2.json")
@@ -386,11 +385,9 @@ def run_locked(manifest, tools, root, cases, mode, workers):
     if not pending:
         return record
     pending.sort(key=lambda item: positions[item[0]][item[2]["case_id"], item[2]["mode"]])
-    if not daemonless_backend():
-        docker = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"],
-                                capture_output=True, text=True, check=False)
-        if docker.returncode:
-            raise ValueError("Docker is unavailable for v2 requalification")
+    problem = backend_problem()
+    if problem:
+        raise ValueError(f"no container backend for v2 requalification: {problem}")
 
     def save(tool, result):
         outcomes = record["outcomes"][tool]

@@ -341,6 +341,25 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(runner.calls, [])
         self.assertFalse((self.root / g.INPUT_ROOT).exists())
 
+    def test_image_id_comes_from_the_archive_and_its_sif_without_docker(self):
+        import os
+        from test_run_in_env import write_archive
+        archives = self.root / "images"
+        archives.mkdir()
+        with patch.dict(os.environ, {"BENCH_IMAGE_ARCHIVES": str(archives), "BENCH_SIF_DIR": str(archives)}), \
+                patch.object(g.subprocess, "run") as docker:
+            self.assertIsNone(g.archive_image_id("bench/tracerx-sim:latest"))  # no archive: refuse_stale fails
+            digest = write_archive(archives / "tracerx-sim.tar")
+            with self.assertRaisesRegex(ValueError, "missing"):  # archive without its SIF
+                g.archive_image_id("bench/tracerx-sim:latest")
+            sif = archives / "tracerx-sim.sif"
+            sif.write_bytes(b"SIF")
+            stat = sif.stat()
+            (archives / "tracerx-sim.sif.json").write_text(json.dumps(
+                {"image_id": digest, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}))
+            self.assertEqual(g.archive_image_id("bench/tracerx-sim:latest"), digest)
+            docker.assert_not_called()
+
     def test_split_writes_only_allow_listed_inputs(self):
         self.generate(["branching"])
         inputs = self.root / g.INPUT_ROOT / "conipher/anchor/00"

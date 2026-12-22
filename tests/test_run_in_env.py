@@ -46,112 +46,6 @@ def write_archive(path, *, tamper=False):
     return f"sha256:{digest}"
 
 
-class ExecutionTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        self.input = self.root / "input.tsv"
-        self.input.write_text("observation\n")
-        self.calls = []
-        self.timeout = False
-        self.cleanup_timeout = False
-        self.killed = False
-        self.unfinished_time = False
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def subprocess(self, cmd, **kwargs):
-        self.calls.append(cmd)
-        if cmd[:2] == ["docker", "info"]:
-            return subprocess.CompletedProcess(cmd, 0, stdout="aarch64\n")
-        if cmd[:2] == ["docker", "run"]:
-            (self.root / "runs/check/out/partial.txt").write_text("retained\n")
-            if self.unfinished_time:
-                (self.root / "runs/check/meta/time.txt").write_text("")
-            if self.timeout:
-                raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
-            if self.killed:
-                return subprocess.CompletedProcess(cmd, 137)
-            (self.root / "runs/check/meta/time.txt").write_text(TIME_TEXT)
-        if cmd[:2] == ["docker", "rm"] and self.cleanup_timeout:
-            raise subprocess.TimeoutExpired(cmd, 30)
-        return subprocess.CompletedProcess(cmd, 0)
-
-    def run_case(self, extra=()):
-        info = [{"Architecture": "amd64", "Id": "sha256:test", "Config": {"Labels": {}}}]
-        with patch.object(run_in_env, "ROOT", self.root), \
-                patch.object(run_in_env, "docker_json", return_value=info), \
-                patch.object(run_in_env.subprocess, "run", side_effect=self.subprocess):
-            result = run_in_env.main(["--image", "inspect", "--run-id", "check", "--input", str(self.input),
-                                      "--cpus", "4", "--setting", "num_chains=4", *extra, "--", "sleep", "20"])
-        return result, json.loads((self.root / "runs/check/execution.json").read_text())
-
-    def test_default_record_shape_and_cpu_allocation_unchanged(self):
-        result, record = self.run_case()
-        self.assertEqual(result, 0)
-        self.assertEqual(set(record), {
-            "run_id", "image", "image_id", "tool", "tool_source", "tool_commit", "redistributable",
-            "command", "seed", "settings", "thread_env", "limits", "host", "container_arch", "emulated",
-            "started", "ended", "exit_status", "elapsed_seconds", "user_seconds", "system_seconds",
-            "peak_rss_kib", "percent_cpu", "time_exit_status", "inputs", "artifacts", "docker_command",
-        })
-        self.assertEqual(record["limits"], {"cpus": "4", "memory": "6g"})
-        self.assertEqual(record["settings"], {"num_chains": "4"})
-        self.assertTrue(record["inputs"]["unchanged"])
-        self.assertEqual(record["elapsed_seconds"], 1.0)
-        self.assertNotIn("--name", record["docker_command"])
-
-    def test_timeout_removes_container_and_retains_partial_artifacts(self):
-        self.timeout = True
-        result, record = self.run_case(["--timeout", "0.1"])
-        self.assertEqual(result, 1)
-        self.assertEqual(record["exit_reason"], "timeout")
-        self.assertEqual(record["exit_status"], 124)
-        self.assertEqual(record["limits"]["timeout_seconds"], 0.1)
-        self.assertGreaterEqual(record["elapsed_seconds"], 0)
-        self.assertEqual(record["artifacts"], ["partial.txt"])
-        self.assertTrue(record["inputs"]["unchanged"])
-        self.assertEqual(record["container_cleanup_exit_status"], 0)
-        name = record["docker_command"][record["docker_command"].index("--name") + 1]
-        self.assertIn(["docker", "rm", "--force", name], self.calls)
-
-    def test_cleanup_failure_still_writes_timeout_record(self):
-        self.timeout = self.cleanup_timeout = True
-        result, record = self.run_case(["--timeout", "0.1"])
-        self.assertEqual(result, 1)
-        self.assertEqual(record["exit_reason"], "timeout")
-        self.assertIn("container_cleanup_error", record)
-        self.assertIsNone(record["container_cleanup_exit_status"])
-        self.assertEqual(record["artifacts"], ["partial.txt"])
-
-    def test_killed_container_retains_elapsed_when_time_cannot_finalize(self):
-        self.killed = self.unfinished_time = True
-        result, record = self.run_case()
-        self.assertEqual(result, 1)
-        self.assertEqual(record["exit_status"], 137)
-        self.assertGreaterEqual(record["elapsed_seconds"], 0)
-        self.assertIsNone(record["peak_rss_kib"])
-        self.assertEqual(record["artifacts"], ["partial.txt"])
-        self.assertIsNone(record["user_seconds"])
-        json.dumps(record, allow_nan=False)
-
-    def test_timeout_with_empty_time_file_writes_standard_json_nulls(self):
-        self.timeout = self.unfinished_time = True
-        _, record = self.run_case(["--timeout", "0.1"])
-        self.assertIsNone(record["user_seconds"])
-        self.assertIsNone(record["system_seconds"])
-        self.assertGreaterEqual(record["elapsed_seconds"], 0)
-        json.dumps(record, allow_nan=False)
-
-    def test_invalid_timeout_rejected_before_any_run(self):
-        for value in ("0", "-1", "nan", "inf"):
-            with self.subTest(value=value), self.assertRaises(SystemExit) as raised:
-                self.run_case(["--timeout", value])
-            self.assertEqual(raised.exception.code, 2)
-        self.assertFalse((self.root / "runs").exists())
-
-
 class ApptainerTests(unittest.TestCase):
     """The cluster backend: a SIF built from the pinned `docker save` archive, bound to it by a sidecar."""
 
@@ -166,6 +60,7 @@ class ApptainerTests(unittest.TestCase):
         self.sif = self.archives / "phyclone.sif"
         self.sif.write_bytes(b"SIF fixture")
         self.write_sidecar(self.digest)
+        self.empty_time_on_timeout = False
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -175,18 +70,24 @@ class ApptainerTests(unittest.TestCase):
         (self.archives / "phyclone.sif.json").write_text(json.dumps(
             {"image_id": image_id, "sif_sha256": "f" * 64, "size": stat.st_size, "mtime_ns": stat.st_mtime_ns}))
 
-    def run_case(self, outcome=(0, False), extra=(), env_extra=None):
+    def run_case(self, outcome=(0, False), extra=(), env_extra=None, time_text=TIME_TEXT, binary="/usr/bin/apptainer"):
         def launch(command, stdout, stderr, timeout):
             self.command, self.timeout = command, timeout
             (self.root / "runs/check/out/partial.txt").write_text("kept\n")
-            if not outcome[1]:
-                (self.root / "runs/check/meta/time.txt").write_text(TIME_TEXT)
+            if outcome[1]:  # a killed /usr/bin/time leaves an empty or missing report
+                time_text = "" if self.empty_time_on_timeout else None
+            else:
+                time_text = launch.time_text
+            if time_text is not None:
+                (self.root / "runs/check/meta/time.txt").write_text(time_text)
             return outcome
+        launch.time_text = time_text
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("BENCH_")}
         env.update({"BENCH_BACKEND": "apptainer", "BENCH_IMAGE_ARCHIVES": str(self.archives), **(env_extra or {})})
+        env = {k: v for k, v in env.items() if v is not None}
         with mock.patch.object(run_in_env, "ROOT", self.root), mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(run_in_env, "apptainer_binary", return_value="/usr/bin/apptainer"), \
+                mock.patch.object(run_in_env, "apptainer_binary", return_value=binary), \
                 mock.patch.object(run_in_env.platform, "machine", return_value="x86_64"), \
                 mock.patch.object(run_in_env, "run_process_group", side_effect=launch), \
                 mock.patch.object(run_in_env.subprocess, "run") as docker:
@@ -206,6 +107,58 @@ class ApptainerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not hash"):
             self.run_case()
         self.assertFalse(hasattr(self, "command"))
+
+    def test_record_shape_keeps_the_original_schema(self):
+        result, record = self.run_case(extra=["--setting", "num_chains=4"])
+        self.assertEqual(result, 0)
+        self.assertEqual(set(record), {
+            "run_id", "image", "image_id", "tool", "tool_source", "tool_commit", "redistributable",
+            "command", "seed", "settings", "thread_env", "limits", "host", "container_arch", "emulated",
+            "started", "ended", "exit_status", "elapsed_seconds", "user_seconds", "system_seconds",
+            "peak_rss_kib", "percent_cpu", "time_exit_status", "inputs", "artifacts", "docker_command",
+            "backend", "daemonless", "image_sif",
+        })
+        self.assertEqual(record["host"]["docker_daemon_arch"], "amd64")  # the host that runs the container
+        self.assertEqual(record["settings"], {"num_chains": "4"})
+        self.assertTrue(record["inputs"]["unchanged"])
+        self.assertEqual(record["elapsed_seconds"], 1.0)
+        self.assertEqual(record["docker_command"], self.command)
+
+    def test_backend_is_required_and_fails_before_any_run_dir(self):
+        for env_extra, binary, message in (({"BENCH_BACKEND": None}, "/usr/bin/apptainer", "BENCH_BACKEND=apptainer"),
+                                           ({"BENCH_BACKEND": "docker"}, "/usr/bin/apptainer", "BENCH_BACKEND=apptainer"),
+                                           ({}, None, "apptainer is not on PATH")):
+            with self.subTest(env=env_extra, binary=binary), self.assertRaises(SystemExit) as raised:
+                self.run_case(env_extra=env_extra, binary=binary)
+            self.assertIn(message, str(raised.exception.code))
+        self.assertFalse(hasattr(self, "command"))
+        self.assertFalse((self.root / "runs").exists())
+
+    def test_killed_container_retains_elapsed_when_time_cannot_finalize(self):
+        result, record = self.run_case(outcome=(137, False), time_text="")
+        self.assertEqual(result, 1)
+        self.assertEqual(record["exit_status"], 137)
+        self.assertGreaterEqual(record["elapsed_seconds"], 0)
+        self.assertIsNone(record["peak_rss_kib"])
+        self.assertIsNone(record["user_seconds"])
+        self.assertEqual(record["artifacts"], ["partial.txt"])
+        json.dumps(record, allow_nan=False)
+
+    def test_timeout_with_empty_time_file_writes_standard_json_nulls(self):
+        self.empty_time_on_timeout = True
+        _, record = self.run_case(outcome=(124, True), extra=["--timeout", "0.1"])
+        self.assertEqual(record["exit_reason"], "timeout")
+        self.assertIsNone(record["user_seconds"])
+        self.assertIsNone(record["system_seconds"])
+        self.assertGreaterEqual(record["elapsed_seconds"], 0)
+        json.dumps(record, allow_nan=False)
+
+    def test_invalid_timeout_rejected_before_any_run(self):
+        for value in ("0", "-1", "nan", "inf"):
+            with self.subTest(value=value), mock.patch("sys.stderr"), self.assertRaises(SystemExit) as raised:
+                self.run_case(extra=["--timeout", value])
+            self.assertEqual(raised.exception.code, 2)
+        self.assertFalse((self.root / "runs").exists())
 
     def test_record_keeps_schema_and_declares_backend(self):
         result, record = self.run_case()
@@ -329,12 +282,23 @@ class ApptainerTests(unittest.TestCase):
     def test_backend_selection_needs_env_and_binary(self):
         with mock.patch.object(run_in_env, "apptainer_binary", return_value="/usr/bin/apptainer"):
             with mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer"}):
-                self.assertTrue(run_in_env.daemonless_backend())
+                self.assertIsNone(run_in_env.backend_problem())
             with mock.patch.dict(os.environ, {"BENCH_BACKEND": "docker"}):
-                self.assertFalse(run_in_env.daemonless_backend())
+                self.assertIn("BENCH_BACKEND=apptainer", run_in_env.backend_problem())
         with mock.patch.object(run_in_env, "apptainer_binary", return_value=None), \
                 mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer"}):
-            self.assertFalse(run_in_env.daemonless_backend())
+            self.assertIn("not on PATH", run_in_env.backend_problem())
+
+    def test_native_host_is_linux_x86_64_with_apptainer(self):
+        for system, machine, binary, expected in (("Linux", "x86_64", "/usr/bin/apptainer", True),
+                                                  ("Linux", "x86_64", None, False),
+                                                  ("Linux", "aarch64", "/usr/bin/apptainer", False),
+                                                  ("Darwin", "arm64", "/usr/bin/apptainer", False)):
+            with self.subTest(system=system, machine=machine, binary=binary), \
+                    mock.patch.object(run_in_env.platform, "system", return_value=system), \
+                    mock.patch.object(run_in_env.platform, "machine", return_value=machine), \
+                    mock.patch.object(run_in_env, "apptainer_binary", return_value=binary):
+                self.assertEqual(run_in_env.native_host(), expected)
 
     def test_apptainer_binary_falls_back_to_singularity(self):
         with mock.patch.object(run_in_env.shutil, "which", side_effect=lambda name: "/opt/singularity"

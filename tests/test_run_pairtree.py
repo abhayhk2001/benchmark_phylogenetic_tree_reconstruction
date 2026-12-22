@@ -10,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import pairtree_orchard_panel
+import run_in_env
 import run_pairtree
 import run_orchard
 
@@ -117,7 +118,7 @@ class RunnerContract:
         path.write_text(json.dumps(changed))
         with self.assertRaisesRegex(self.runner.CaseFailure, "native x86-64 Linux gate"):
             self.execute(record, phase="pilot")
-        with mock.patch.object(self.runner.platform, "system", return_value="Darwin"), \
+        with mock.patch.object(run_in_env.platform, "system", return_value="Darwin"), \
                 mock.patch.object(self.runner.subprocess, "run") as launch:
             self.assertFalse(self.runner.native_host())
             launch.assert_not_called()

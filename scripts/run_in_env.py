@@ -11,20 +11,22 @@ only to runs/<run-id>/out (mounted at /out). The command runs under GNU
 runs/<run-id>/execution.json records the image, commit, command, seed, thread
 environment, limits, host/container architecture, emulation, timings, peak RSS,
 exit status, input checksums before/after, and produced artifacts.
-An optional --timeout SECONDS removes the container on expiry and retains partial
-artifacts with exit_reason=timeout. Without it, record fields are unchanged.
+An optional --timeout SECONDS kills the run on expiry and retains partial artifacts with
+exit_reason=timeout. Without it, record fields are unchanged.
 
-The daemonless backend (Docker stays the default) runs the same pinned image without a
-Docker daemon. Identity always comes from the `docker save` archive
-$BENCH_IMAGE_ARCHIVES/<name>.tar.
-  BENCH_BACKEND=apptainer (campus cluster): runs $BENCH_SIF_DIR/<name>.sif, which was
-    built from that archive. The sidecar <name>.sif.json binds the SIF to the archive's
-    image ID (cluster_course.py images writes it). Inputs are bound read-only, and
-    --contain --workdir gives each run a private /tmp, /var/tmp and $HOME.
-It pins CPUs with taskset to CPUs this process may use (a Slurm cpuset need not start at
-CPU 0), and a timeout kills the whole process group. Memory is enforced only by a
-surrounding Slurm job's cgroup, if any. The record keeps the Docker schema: `limits` holds
-only the Docker keys (the runners compare it exactly), and the backend adds `backend` and
+Apptainer is the only backend; Docker only builds the images. BENCH_BACKEND=apptainer is
+required, and the run fails with a message when it is unset or Apptainer or the SIF is
+missing (so a Mac cannot run a tool). Identity always comes from the `docker save`
+archive $BENCH_IMAGE_ARCHIVES/<name>.tar. The run uses $BENCH_SIF_DIR/<name>.sif, which
+was built from that archive; the sidecar <name>.sif.json binds the SIF to the archive's
+image ID (cluster_course.py images writes it). Inputs are bound read-only, and
+--contain --workdir gives each run a private /tmp, /var/tmp and $HOME.
+CPUs are pinned with taskset to CPUs this process may use (a Slurm cpuset need not start
+at CPU 0), and a timeout kills the whole process group. Memory is enforced only by a
+surrounding Slurm job's cgroup, if any. The record keeps its original schema: `limits`
+holds only the cpus/memory keys (the runners compare it exactly), `docker_command` holds
+the launch command, `host.docker_daemon_arch` the host arch that runs the container, and
+`emulated` guards against non-amd64 hosts. It adds `backend`, `image_sif` and
 `daemonless` = {enforcement, cpus_pinned}.
 """
 from __future__ import annotations
@@ -44,7 +46,6 @@ import sys
 import tarfile
 import tempfile
 import time
-import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -105,22 +106,25 @@ def parse_gnu_time(text: str) -> dict:
     }
 
 
-def docker_json(*args) -> object:
-    return json.loads(subprocess.run(["docker", *args], check=True, capture_output=True,
-                                     text=True).stdout)
-
-
-DAEMONLESS = ("apptainer",)
-
-
 def apptainer_binary() -> str | None:
     """`apptainer`, or `singularity` on hosts that still ship the old name."""
     return shutil.which("apptainer") or shutil.which("singularity")
 
 
-def daemonless_backend() -> bool:
-    """True when a daemonless backend is selected and available (replaces `docker info` host checks)."""
-    return os.environ.get("BENCH_BACKEND") == "apptainer" and apptainer_binary() is not None
+def backend_problem() -> str | None:
+    """Why no tool can run here, or None when the Apptainer backend is selected and installed."""
+    if os.environ.get("BENCH_BACKEND") != "apptainer":
+        return ("BENCH_BACKEND=apptainer is required: tools run only through Apptainer on the cluster "
+                "(cluster_course.py sets it); Docker only builds the images")
+    if apptainer_binary() is None:
+        return "apptainer is not on PATH (try `module load apptainer`)"
+    return None
+
+
+def native_host() -> bool:
+    """Linux x86-64 with an Apptainer binary: the host the native-only pilot gates require."""
+    return (platform.system() == "Linux" and platform.machine() in ("x86_64", "amd64")
+            and apptainer_binary() is not None)
 
 
 DAEMONLESS_ENFORCEMENT = "taskset+process-group timeout; memory not enforced; inputs read-only and checksum-verified"
@@ -236,7 +240,18 @@ def main(argv=None) -> int:
     if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
         ap.error("--timeout must be finite and greater than zero")
 
+    problem = backend_problem()
+    if problem:
+        sys.exit(f"run_in_env: {problem}")
     image = args.image if ("/" in args.image or ":" in args.image) else f"{IMAGE_PREFIX}/{args.image}:latest"
+    short = image.split("/")[-1].split(":")[0]
+    info = archive_identity(Path(os.environ["BENCH_IMAGE_ARCHIVES"]) / f"{short}.tar")
+    sif = sif_image(short, info["Id"])
+    # No daemon: the host itself runs the container, so its arch stands in for the daemon's.
+    daemon_arch = ARCH_ALIASES.get(platform.machine(), platform.machine())
+    image_arch = ARCH_ALIASES.get(info.get("Architecture", ""), info.get("Architecture"))
+    labels = (info.get("Config") or {}).get("Labels") or {}
+
     run_dir = args.runs_dir.resolve() / args.run_id
     if run_dir.exists():
         if not args.force:
@@ -252,72 +267,25 @@ def main(argv=None) -> int:
             sys.exit(f"input does not exist: {p}")
     before = checksum_tree(inputs)
 
-    backend = os.environ.get("BENCH_BACKEND", "docker")
-    daemonless = backend in DAEMONLESS
-    if daemonless:
-        short = image.split("/")[-1].split(":")[0]
-        info = archive_identity(Path(os.environ["BENCH_IMAGE_ARCHIVES"]) / f"{short}.tar")
-        sif = sif_image(short, info["Id"])
-        # No daemon: the host itself runs the container, so its arch stands in for the daemon's.
-        daemon_arch = ARCH_ALIASES.get(platform.machine(), platform.machine())
-    else:
-        info = docker_json("image", "inspect", image)[0]
-        daemon_arch = ARCH_ALIASES.get(subprocess.run(["docker", "info", "--format", "{{.Architecture}}"],
-                                                      capture_output=True, text=True).stdout.strip(), "unknown")
-    image_arch = ARCH_ALIASES.get(info.get("Architecture", ""), info.get("Architecture"))
-    labels = (info.get("Config") or {}).get("Labels") or {}
-
     env = dict(THREAD_ENV)
     if args.seed is not None:
         env["BENCH_SEED"] = str(args.seed)
-    if daemonless:
-        # Runs share one image, so /tmp (numba and matplotlib caches) is private per run.
-        private_tmp = Path(tempfile.mkdtemp(prefix="bench-tmp-"))
-        cache_env = {"NUMBA_CACHE_DIR": "/tmp/numba", "MPLCONFIGDIR": "/tmp/mpl", **env}
-        # Apptainer refuses to override HOME; --contain --workdir makes $HOME private instead.
-        binds = [(out_dir, "/out", False), (meta_dir, "/meta", False),
-                 *((p, f"/inputs/{p.name}", True) for p in inputs)]
-        docker_cmd = apptainer_command(sif["path"], pinned_cores(args.cpus), cache_env, binds, private_tmp,
-                                       args.workdir, cmd)
-    else:
-        docker_cmd = ["docker", "run", "--rm", "--platform", f"linux/{image_arch}",
-                      "--cpus", args.cpus, "--memory", args.memory, "--memory-swap", args.memory,
-                      "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
-                      "-e", "NUMBA_CACHE_DIR=/tmp/numba", "-e", "MPLCONFIGDIR=/tmp/mpl",
-                      "-v", f"{out_dir}:/out", "-v", f"{meta_dir}:/meta", "-w", args.workdir]
-        container_name = f"bench-timeout-{uuid.uuid4().hex}" if args.timeout is not None else None
-        if container_name:
-            docker_cmd += ["--name", container_name]
-        for p in inputs:
-            docker_cmd += ["-v", f"{p}:/inputs/{p.name}:ro"]
-        for k, v in env.items():
-            docker_cmd += ["-e", f"{k}={v}"]
-        docker_cmd += [image, "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
+    # Runs share one image, so /tmp (numba and matplotlib caches) is private per run.
+    private_tmp = Path(tempfile.mkdtemp(prefix="bench-tmp-"))
+    cache_env = {"NUMBA_CACHE_DIR": "/tmp/numba", "MPLCONFIGDIR": "/tmp/mpl", **env}
+    # Apptainer refuses to override HOME; --contain --workdir makes $HOME private instead.
+    binds = [(out_dir, "/out", False), (meta_dir, "/meta", False),
+             *((p, f"/inputs/{p.name}", True) for p in inputs)]
+    docker_cmd = apptainer_command(sif["path"], pinned_cores(args.cpus), cache_env, binds, private_tmp,
+                                   args.workdir, cmd)
 
     started = now()
     clock_start = time.monotonic()
-    timed_out = False
-    cleanup_exit_status, cleanup_error = None, None
     with open(meta_dir / "stdout.log", "wb") as so, open(meta_dir / "stderr.log", "wb") as se:
-        if daemonless:
-            try:
-                exit_status, timed_out = run_process_group(docker_cmd, so, se, args.timeout)
-            finally:
-                shutil.rmtree(private_tmp, ignore_errors=True)
-        else:
-            try:
-                proc = subprocess.run(docker_cmd, stdout=so, stderr=se, timeout=args.timeout)
-                exit_status = proc.returncode
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                exit_status = 124
-                # Killing the Docker client alone leaves its workload running.
-                try:
-                    cleanup = subprocess.run(["docker", "rm", "--force", container_name],
-                                             stdout=so, stderr=se, timeout=30)
-                    cleanup_exit_status = cleanup.returncode
-                except (OSError, subprocess.TimeoutExpired) as exc:
-                    cleanup_error = str(exc)
+        try:
+            exit_status, timed_out = run_process_group(docker_cmd, so, se, args.timeout)
+        finally:
+            shutil.rmtree(private_tmp, ignore_errors=True)
     ended = now()
 
     after = checksum_tree(inputs)
@@ -358,20 +326,15 @@ def main(argv=None) -> int:
     }
     if args.timeout is not None:
         record["limits"]["timeout_seconds"] = args.timeout
-    if daemonless:
-        record["backend"] = backend
-        # Not under `limits`: the runners refuse any record whose limits differ from the Docker keys.
-        record["daemonless"] = {"enforcement": daemonless_enforcement(), "cpus_pinned": pinned_cores(args.cpus)}
-        record["host"].update(cpu_model=cpu_model(), nproc=len(allowed_cpus()), node_cpus=os.cpu_count())
-        if os.environ.get("SLURM_JOB_ID"):
-            record["host"]["slurm_job_id"] = os.environ["SLURM_JOB_ID"]
-        record["image_sif"] = sif
+    record["backend"] = "apptainer"
+    # Not under `limits`: the runners refuse any record whose limits differ from the cpus/memory keys.
+    record["daemonless"] = {"enforcement": daemonless_enforcement(), "cpus_pinned": pinned_cores(args.cpus)}
+    record["host"].update(cpu_model=cpu_model(), nproc=len(allowed_cpus()), node_cpus=os.cpu_count())
+    if os.environ.get("SLURM_JOB_ID"):
+        record["host"]["slurm_job_id"] = os.environ["SLURM_JOB_ID"]
+    record["image_sif"] = sif
     if timed_out:
         record["exit_reason"] = "timeout"
-    if timed_out and not daemonless:
-        record["container_cleanup_exit_status"] = cleanup_exit_status
-        if cleanup_error:
-            record["container_cleanup_error"] = cleanup_error
     staged_record = run_dir / ".execution.json.tmp"
     staged_record.write_text(json.dumps(record, indent=2, allow_nan=False))
     staged_record.replace(run_dir / "execution.json")

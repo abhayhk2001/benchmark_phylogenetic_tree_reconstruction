@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import amendments_panel
+import run_in_env
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = Path("manifests/d1_grid.json")
@@ -410,7 +412,7 @@ def check_inputs(family, inputs):
             raise ValueError(f"{name}: fields outside the allow-list: {sorted(set(found) - set(fields))}")
 
 
-def docker_runner(root, timeout=None):
+def container_runner(root, timeout=None):
     """Run one attempt through the pinned image with an execution record under runs/."""
     def run(family, command, seed, run_id):
         argv = [sys.executable, "-I", str(Path(root) / "scripts/run_in_env.py"), "--image", IMAGES[family],
@@ -425,10 +427,20 @@ def docker_runner(root, timeout=None):
     return run
 
 
-def docker_image_id(tag):
-    completed = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag],
-                               capture_output=True, text=True, check=False)
-    return completed.stdout.strip() if completed.returncode == 0 else None
+def archive_image_id(tag):
+    """The image ID that a run of `tag` would use: its `docker save` archive, checked against its SIF.
+
+    None when the archive is missing; a SIF built from another image or changed since it was built
+    raises run_in_env's error.
+    """
+    short = tag.split("/")[-1].split(":")[0]
+    archives = os.environ.get("BENCH_IMAGE_ARCHIVES")
+    archive = Path(archives) / f"{short}.tar" if archives else None
+    if archive is None or not archive.is_file():
+        return None
+    image_id = run_in_env.archive_identity(archive)["Id"]
+    run_in_env.sif_image(short, image_id)
+    return image_id
 
 
 def refuse_stale(manifest, root, image_id):
@@ -441,12 +453,12 @@ def refuse_stale(manifest, root, image_id):
             raise ValueError(f"{family}: pinned image digest differs from the grid manifest")
 
 
-def generate_slot(manifest, family, cell, slot, *, root=ROOT, runner=None, image_id=docker_image_id,
+def generate_slot(manifest, family, cell, slot, *, root=ROOT, runner=None, image_id=archive_image_id,
                   namespace=NAMESPACES["grid"], table=None):
     """Attempt loop for one slot: run, apply the cell statistic, split or retry with the next seed."""
     root = Path(root)
     refuse_stale(manifest, root, image_id)
-    runner = runner or docker_runner(root)
+    runner = runner or container_runner(root)
     table = table or seeds(manifest)
     statistic = next(c for c in manifest["cells"] if c["id"] == cell)["statistic"]
     settings = manifest["families"][family]["cells"][cell]
@@ -504,7 +516,7 @@ def slot_record(root, family, cell, slot, namespace=NAMESPACES["grid"]):
     return json.loads(path.read_text()) if path.is_file() else None
 
 
-def generate_cell(manifest, family, cell, *, root=ROOT, runner=None, image_id=docker_image_id, log=print,
+def generate_cell(manifest, family, cell, *, root=ROOT, runner=None, image_id=archive_image_id, log=print,
                   namespace=NAMESPACES["grid"]):
     """Every slot of one cell, resuming after the last finished slot (seeds are deterministic)."""
     table = seeds(manifest)
@@ -531,7 +543,7 @@ def cell_decision(manifest, records):
             "generator_failures": sum(record["generator_failures"] for record in records)}
 
 
-def pilot(root=ROOT, *, runner=None, image_id=docker_image_id, families=FAMILIES, log=print):
+def pilot(root=ROOT, *, runner=None, image_id=archive_image_id, families=FAMILIES, log=print):
     """Structure pilot (task 3.3): all slots of every pilot cell, then a recorded decision per cell.
 
     An unsupported cell's generated slots are moved (never deleted) to the unsupported root, so no
@@ -562,7 +574,7 @@ def pilot(root=ROOT, *, runner=None, image_id=docker_image_id, families=FAMILIES
     return manifest["cell_decisions"]
 
 
-def generate(family, cell, root=ROOT, *, runner=None, image_id=docker_image_id, log=print):
+def generate(family, cell, root=ROOT, *, runner=None, image_id=archive_image_id, log=print):
     """Generate a non-pilot cell (tasks 3.4, 3.5), only after every pilot decision is recorded."""
     root = Path(root)
     manifest = read(root / MANIFEST)

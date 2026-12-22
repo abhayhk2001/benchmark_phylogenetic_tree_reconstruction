@@ -2,12 +2,17 @@
 """Build the cluster bundle: code, an explicit D1/D2 case allowlist, and two images.
 
   python3 -I scripts/course_bundle.py --output ~/course-bundle            # Mac, once
+  python3 -I scripts/course_bundle.py --output OUT --image-archives ~/phylo-bench-images   # no Docker needed
   python3 -I scripts/course_bundle.py --output OUT --no-images            # code and data only
 
 It writes OUT/course_bundle.tar (paths relative to benchmarking/), and next to it
 OUT/bundle_manifest.json with the SHA-256 of every member. It also writes
-OUT/images/{phyclone,conipher}.tar from `docker save`; the cluster builds its SIFs from
-those archives and verifies them against the pinned digests on every run.
+OUT/images/{phyclone,conipher}.tar; the cluster builds its SIFs from those archives and
+verifies them against the pinned digests on every run. With --image-archives DIR the
+archives are copied from DIR/<name>.tar (the durable archive of the pinned images) after
+their image IDs are checked against envs/<name>/lock/image.json. Without it they come
+from `docker save`, which needs the image loaded in Docker (e.g. just built).
+Only the bundle's own images are copied: pearsim and fastBE never leave the Mac.
 
 Code comes from git's tracked and unignored files, so ignored data never rides along.
 Data comes only from the case allowlist below. Every path is checked: nothing may
@@ -19,6 +24,7 @@ import argparse
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -84,7 +90,26 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def build(root, output, images=True):
+def pinned_image_id(root, image):
+    return json.loads((root / "envs" / image / "lock/image.json").read_text())["image_id"]
+
+
+def add_image(root, image, archive, source=None):
+    """Write images/<image>.tar from `docker save` or from an archive folder; refuse anything not pinned."""
+    if image in LOCAL_ONLY or image not in IMAGES:
+        raise ValueError(f"{image} may not enter the bundle")
+    if source is None:
+        subprocess.run(["docker", "save", f"bench/{image}:latest", "-o", str(archive)], check=True)
+    else:
+        shutil.copyfile(source / f"{image}.tar", archive)
+    pinned = pinned_image_id(root, image)
+    if run_in_env.archive_identity(archive)["Id"] != pinned:  # catch a stale image before upload
+        archive.unlink()
+        raise ValueError(f"{archive.name} is not the pinned {image} image {pinned}")
+    return sha256(archive)
+
+
+def build(root, output, images=True, image_archives=None):
     code, data = code_files(root), data_files(root)
     refuse_restricted(code, data)
     output.mkdir(parents=True, exist_ok=True)
@@ -97,12 +122,7 @@ def build(root, output, images=True):
     if images:
         (output / "images").mkdir(exist_ok=True)
         for image in IMAGES:
-            archive = output / "images" / f"{image}.tar"
-            subprocess.run(["docker", "save", f"bench/{image}:latest", "-o", str(archive)], check=True)
-            pinned = json.loads((root / "envs" / image / "lock/image.json").read_text())["image_id"]
-            if run_in_env.archive_identity(archive)["Id"] != pinned:  # catch a stale image before upload
-                raise ValueError(f"{archive} is not the pinned {image} image {pinned}")
-            manifest["images"][image] = sha256(archive)
+            manifest["images"][image] = add_image(root, image, output / "images" / f"{image}.tar", image_archives)
     (output / "bundle_manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return len(members)
 
@@ -170,7 +190,10 @@ def verify(bundle_dir, root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", type=Path, help="bundle directory (outside benchmarking/)")
-    parser.add_argument("--no-images", action="store_true", help="skip docker save")
+    images = parser.add_mutually_exclusive_group()
+    images.add_argument("--no-images", action="store_true", help="bundle code and data only")
+    images.add_argument("--image-archives", type=Path, metavar="DIR",
+                        help="copy <name>.tar from DIR (checked against the locks) instead of `docker save`")
     parser.add_argument("--verify", type=Path, metavar="CHECKOUT",
                         help="verify an unpacked checkout against OUTPUT's manifest instead of building")
     args = parser.parse_args(argv)
@@ -181,7 +204,8 @@ def main(argv=None):
         return 0
     if args.output.resolve().is_relative_to(ROOT):
         parser.error("write the bundle outside the benchmarking checkout")
-    print(f"bundled {build(ROOT, args.output, images=not args.no_images)} files into {args.output}")
+    count = build(ROOT, args.output, images=not args.no_images, image_archives=args.image_archives)
+    print(f"bundled {count} files into {args.output}")
     return 0
 
 

@@ -11,14 +11,13 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import platform
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import canonical as c
 import evaluation_panels
-from run_in_env import THREAD_ENV, checksum_tree, daemonless_backend, require_local_inputs
+from run_in_env import THREAD_ENV, checksum_tree, native_host, require_local_inputs
 
 ROOT = Path(__file__).resolve().parent.parent
 PINNED_COMMIT = "192a29c4ab078223b91aae5baf67752b2e6ea5db"
@@ -320,15 +319,6 @@ def run_case(panel, job, phase="validation", lock_panel=None, *, replicate_root=
     (result_dir / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(f"{case_id} {mode} {tag}: {result['failure_class'] or 'validated'}", flush=True)
     return result
-
-
-def native_host():
-    if platform.system() != "Linux" or platform.machine() not in ("x86_64", "amd64"):
-        return False
-    if daemonless_backend():  # execution records still gate emulated=false and an amd64 container
-        return True
-    proc = subprocess.run(["docker", "info", "--format", "{{.Architecture}}"], capture_output=True, text=True, check=False)
-    return proc.returncode == 0 and proc.stdout.strip() in ("x86_64", "amd64")
 
 
 def main(argv=None):
