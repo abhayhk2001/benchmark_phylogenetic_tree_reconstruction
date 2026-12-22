@@ -16,6 +16,13 @@ STORE holds:
                     <shard>-a<N>.receipt.json, written last
   stats-score/      shard_stats.csv and shard_tables.md from the `score` shard
 
+Each eval and pilot shard scores its own outcomes (shard_stats.py score) after its runs and
+before its stats are collected, so scoring runs in parallel inside the shards' Slurm tasks
+and adds no jobs. The shard archive carries runs/evaluation-smoke/<run_id>.json for its
+outcomes. The `score` shard (or the same command on the Mac, with the synced shards as
+STORE) merges every archive; evaluate.smoke_outcome finds the cached scores by content
+hash, so the merge only rescores what changed.
+
 A shard's checkout persists across attempts. An attempt cut off by the walltime is
 resubmitted: the next attempt moves partial run dirs (no execution.json) aside, and the
 runners reuse completed and classified outcomes, so only pending jobs run. Scientific
@@ -57,6 +64,8 @@ IMAGES = cluster_bundle.IMAGES
 UNIT_TESTS = ("test_run_in_env", "test_run_phyclone", "test_run_conipher",
               "test_shard_stats", "test_cluster_bundle", "test_cluster_run", "test_phyclone_native",
               "test_conipher_adapter", "test_evaluate")
+# Shared folders under runs/: not run dirs; every shard archive carries them and restore merges them.
+SHARED_DIRS = ("shards", "evaluation-smoke")
 TIMEOUT_SLEEP = "3607"  # an unusual duration, so a surviving forced-timeout process is easy to find
 SANDBOX_MESSAGE = "temporary sandbox"  # Apptainer unpacks the SIF on every exec when it cannot mount it
 # Each concurrent probe writes its own /tmp/probe, waits, and must read back its own value.
@@ -92,16 +101,17 @@ def commands(shard, attempt, python=sys.executable):
             tuple([*wrap, "--run-id", f"concurrency-{n}-a{attempt}", "--", "python", "-c", PROBE, str(n)]
                   for n in (1, 2)),
         ]
+    score = [*py, "scripts/shard_stats.py", "score"]
     if shard.startswith("eval-"):
         case = shard[len("eval-"):]
         return [[*py, "scripts/input_policy_panel.py", "run", "--tool", "phyclone", "--tool", "conipher",
-                 "--case", case, "--workers", "1"]]
+                 "--case", case, "--workers", "1"], score]
     match = re.fullmatch(r"pilot-(phyclone|conipher)-(\w+)-b(\d+)", shard)
     if match and match[2] in PILOT_CASES:
         return [[*py, f"scripts/run_{match[1]}.py", "pilot", "--input-policy", "v2",
-                 "--case", PILOT_CASES[match[2]], "--seed-bundle", match[3]]]
+                 "--case", PILOT_CASES[match[2]], "--seed-bundle", match[3]], score]
     if shard == "score":
-        return [[*py, "scripts/shard_stats.py", "score"]]
+        return [score]
     raise ValueError(f"unknown shard: {shard}")
 
 
@@ -203,7 +213,7 @@ def move_partial_runs(work, attempt):
 
 def run_dirs(work):
     runs = work / "runs"
-    return sorted(p.name for p in runs.iterdir() if p.is_dir() and p.name != "shards") if runs.is_dir() else []
+    return sorted(p.name for p in runs.iterdir() if p.is_dir() and p.name not in SHARED_DIRS) if runs.is_dir() else []
 
 
 def new_listing(work, shard, attempt):
@@ -248,7 +258,7 @@ def restore(store, work):
                 tar.extractall(tmp)
             for item in sorted((Path(tmp) / "runs").iterdir()):
                 target = work / "runs" / item.name
-                if item.name == "shards":  # per-shard run lists accumulate across shards
+                if item.name in SHARED_DIRS:  # run lists and scores accumulate across shards
                     shutil.copytree(item, target, dirs_exist_ok=True)
                     continue
                 if target.is_dir():
@@ -332,7 +342,7 @@ def _run_locked(store, shard, attempt):
     name = f"{shard}-a{attempt}.tar"
     staged = store / "shards" / f".{name}.tmp"
     with tarfile.open(staged, "w") as tar:
-        for run in [*run_dirs(work), "shards"]:
+        for run in [*run_dirs(work), *(name for name in SHARED_DIRS if (work / "runs" / name).is_dir())]:
             tar.add(work / "runs" / run, arcname=f"runs/{run}")
     staged.replace(store / "shards" / name)
     receipt = {"archive": name, "sha256": sha256(store / "shards" / name), "runs": len(run_dirs(work)),

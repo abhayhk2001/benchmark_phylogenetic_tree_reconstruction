@@ -32,13 +32,16 @@ def make_bundle(store):
     (bundle / "bundle_manifest.json").write_text(json.dumps(manifest))
 
 
-def fake_runs(*names, partial=()):
-    """Stand-in for the shard commands: create completed run dirs (and optionally partial ones)."""
+def fake_runs(*names, partial=(), scores=False):
+    """Stand-in for the shard commands: create completed run dirs (and optionally partial ones and scores)."""
     def execute(command, cwd, env):
         assert env["BENCH_BACKEND"] == "apptainer" and env["BENCH_SIF_DIR"].endswith("/sif")
         for name in names:
             (cwd / "runs" / name / "meta").mkdir(parents=True, exist_ok=True)
             (cwd / "runs" / name / "execution.json").write_text("{}")
+            if scores:
+                (cwd / "runs/evaluation-smoke").mkdir(exist_ok=True)
+                (cwd / "runs/evaluation-smoke" / f"{name}.json").write_text(json.dumps({"run_id": name}))
         for name in partial:
             (cwd / "runs" / name / "meta").mkdir(parents=True, exist_ok=True)
         return [{"command": ["fake"], "exit": 1, "seconds": 0}]
@@ -66,6 +69,14 @@ class CatalogueTests(unittest.TestCase):
         # session0 runs these by module name; a renamed or deleted module would fail it on the cluster.
         tests = Path(__file__).resolve().parent
         self.assertEqual([name for name in cluster_run.UNIT_TESTS if not (tests / f"{name}.py").is_file()], [])
+
+    def test_eval_and_pilot_shards_score_their_own_outcomes_last(self):
+        for shard in ("eval-D2-p3_wgs-p3", "pilot-phyclone-nonoise-b2", "pilot-conipher-hard-b5"):
+            with self.subTest(shard=shard):
+                steps = cluster_run.commands(shard, 1, python="py")
+                self.assertEqual(steps[-1], ["py", "-I", "scripts/shard_stats.py", "score"])
+                self.assertEqual(len(steps), 2)
+        self.assertEqual(cluster_run.commands("score", 1, python="py"), [["py", "-I", "scripts/shard_stats.py", "score"]])
 
     def test_commands(self):
         pilot = cluster_run.commands("pilot-conipher-hard-b3", 1, python="py")[0]
@@ -117,6 +128,30 @@ class DriverTests(unittest.TestCase):
             names = {Path(n).parts[1] for n in tar.getnames() if len(Path(n).parts) > 1}
         self.assertEqual(names, {"run-a", "run-b", "shards"})
         self.assertEqual(cluster_run.started_attempts(self.store, shard), [1, 2])
+
+    def test_in_shard_score_runs_before_collect_and_rides_in_the_archive(self):
+        shard = "eval-D2-p2_wgs-p2"
+        seen = []
+        def execute(command, cwd, env):
+            seen.append((command, (self.store / "shards" / f"stats-{shard}-a1").exists()))
+            return fake_runs("phyclone-x", scores=True)(command, cwd, env)
+        self.run_shard(shard, execute)
+        score = [collected for command, collected in seen if command[2:4] == ["scripts/shard_stats.py", "score"]]
+        self.assertEqual(score, [False])  # scored before the shard's stats were collected
+        shards = self.store / "shards"
+        receipt = json.loads((shards / f"{shard}-a1.receipt.json").read_text())
+        self.assertEqual(receipt["runs"], 1)  # evaluation-smoke is not a run dir
+        work = self.store / "work" / shard
+        self.assertEqual((work / f"runs/shards/{shard}-a1.txt").read_text().split(), ["phyclone-x"])
+        with tarfile.open(shards / f"{shard}-a1.tar") as tar:
+            self.assertIn("runs/evaluation-smoke/phyclone-x.json", tar.getnames())
+
+    def test_score_merges_the_scores_of_every_shard(self):
+        self.run_shard("eval-D2-p2_wgs-p2", fake_runs("phyclone-x", scores=True))
+        self.run_shard("eval-D2-p2_wgs_t-p2", fake_runs("conipher-y", scores=True))
+        self.run_shard("score", fake_runs())
+        smoke = self.store / "work/score/runs/evaluation-smoke"
+        self.assertEqual(sorted(p.name for p in smoke.iterdir()), ["conipher-y.json", "phyclone-x.json"])
 
     def test_score_merges_every_shard_receipt(self):
         self.run_shard("eval-D2-p2_wgs-p2", fake_runs("phyclone-x"))
