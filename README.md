@@ -123,6 +123,11 @@ The tool commands in the sections below run the same way: in a shard, or on a co
 node with those three variables set. The pilot phases also require a native host
 (Linux x86-64 with Apptainer), and the runners refuse records with `"emulated": true`.
 
+The tool reports under `reports/` were generated from Mac-emulated runs and have been
+removed. Each `*_reports.py` (and `input_policy_panel.py report`) rewrites them from the
+results records under `runs/`, so run them only after the native cluster results are
+merged there; `fastbe_reports.py --check` fails until then.
+
 ## PhyClone validation and pilot
 
 The fixed [panel manifest](manifests/phyclone_panel.json) pins case/sample selections,
@@ -135,7 +140,7 @@ python3 -I scripts/phyclone_panel.py check
 python3 -I scripts/load_cases.py
 python3 -I scripts/load_d3.py             # inspect image; identifiers stay local
 python3 -I scripts/run_phyclone.py validation
-python3 -I scripts/phyclone_reports.py
+python3 -I scripts/phyclone_reports.py              # after native results
 python3 -I scripts/run_phyclone.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
 openspec validate validate-phyclone-adapters-and-pilot --strict
 ```
@@ -163,7 +168,7 @@ python3 -I scripts/run_conipher.py example-parity
 python3 -I scripts/conipher_checks.py
 python3 -I scripts/run_conipher.py validation
 python3 -I scripts/run_conipher.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
-python3 -I scripts/conipher_reports.py
+python3 -I scripts/conipher_reports.py              # after native results
 openspec validate validate-conipher-adapters-and-pilot --strict
 ```
 
@@ -191,7 +196,7 @@ python3 -I scripts/run_pairtree.py validation
 python3 -I scripts/run_orchard.py validation
 python3 -I scripts/run_pairtree.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
 python3 -I scripts/run_orchard.py pilot --input-policy v2   # native host (Linux x86-64 + Apptainer)
-python3 -I scripts/pairtree_orchard_reports.py
+python3 -I scripts/pairtree_orchard_reports.py      # after native results
 openspec validate validate-pairtree-orchard-adapters-and-pilot --strict
 ```
 
@@ -222,8 +227,8 @@ python3 -I scripts/run_fastbe.py validation
 python3 -I scripts/amendments_panel.py check
 python3 -I scripts/amendments_panel.py run
 python3 -I scripts/run_fastbe.py pilot --input-policy v2  # native host (Linux x86-64 + Apptainer)
-python3 -I scripts/fastbe_reports.py
-python3 -I scripts/fastbe_reports.py --check
+python3 -I scripts/fastbe_reports.py                # after native results
+python3 -I scripts/fastbe_reports.py --check        # once the reports are regenerated
 openspec validate validate-fastbe-adapter-and-resolve-qualification-findings --strict
 ```
 
@@ -264,7 +269,7 @@ status from native results.
 python3 -I scripts/input_policy_panel.py prepare  # rebuild ignored v2 inputs from local frozen inputs if needed
 python3 -I scripts/input_policy_panel.py check --verify-artifacts
 python3 -I scripts/input_policy_panel.py run --workers 4
-python3 -I scripts/input_policy_panel.py report
+python3 -I scripts/input_policy_panel.py report     # after native results
 python3 -I scripts/evaluate.py smoke-panel
 openspec validate freeze-shared-input-policy-and-build-evaluation-core --strict
 ```

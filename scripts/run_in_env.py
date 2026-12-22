@@ -118,6 +118,8 @@ def backend_problem() -> str | None:
                 "(cluster_run.py sets it); Docker only builds the images")
     if apptainer_binary() is None:
         return "apptainer is not on PATH (try `module load apptainer`)"
+    if not os.environ.get("BENCH_IMAGE_ARCHIVES"):
+        return "BENCH_IMAGE_ARCHIVES (the folder of pinned docker-save archives) is not set"
     return None
 
 

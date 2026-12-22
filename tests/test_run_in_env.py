@@ -281,8 +281,10 @@ class ApptainerTests(unittest.TestCase):
 
     def test_backend_selection_needs_env_and_binary(self):
         with mock.patch.object(run_in_env, "apptainer_binary", return_value="/usr/bin/apptainer"):
-            with mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer"}):
+            with mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer", "BENCH_IMAGE_ARCHIVES": "/images"}):
                 self.assertIsNone(run_in_env.backend_problem())
+            with mock.patch.dict(os.environ, {"BENCH_BACKEND": "apptainer", "BENCH_IMAGE_ARCHIVES": ""}):
+                self.assertIn("BENCH_IMAGE_ARCHIVES", run_in_env.backend_problem())
             with mock.patch.dict(os.environ, {"BENCH_BACKEND": "docker"}):
                 self.assertIn("BENCH_BACKEND=apptainer", run_in_env.backend_problem())
         with mock.patch.object(run_in_env, "apptainer_binary", return_value=None), \

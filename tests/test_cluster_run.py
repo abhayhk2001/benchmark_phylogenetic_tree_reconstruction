@@ -171,6 +171,18 @@ class DriverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match its receipt"):
             self.run_shard("score", fake_runs())
 
+    def test_checkout_never_deletes_a_course_era_checkout(self):
+        work = self.store / "work/score"
+        work.mkdir(parents=True)
+        (work / cluster_run.LEGACY_MARKER).write_text("{}")
+        (work / "runs").mkdir()
+        with self.assertRaisesRegex(ValueError, "course-era"):
+            cluster_run.checkout(self.store, "score")
+        self.assertTrue((work / "runs").is_dir())
+        with self.assertRaisesRegex(SystemExit, "course-era"):
+            self.run_shard("score", fake_runs())
+        self.assertFalse((self.store / "shards").exists())  # nothing written into the store
+
     def test_checkout_refuses_a_changed_bundle(self):
         self.run_shard("eval-D2-p2_wgs-p2", fake_runs("phyclone-x"))
         manifest = self.store / "bundle/bundle_manifest.json"

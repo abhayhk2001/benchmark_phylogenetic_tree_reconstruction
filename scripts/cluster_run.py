@@ -66,6 +66,7 @@ UNIT_TESTS = ("test_run_in_env", "test_run_phyclone", "test_run_conipher",
               "test_conipher_adapter", "test_evaluate")
 # Shared folders under runs/: not run dirs; every shard archive carries them and restore merges them.
 SHARED_DIRS = ("shards", "evaluation-smoke")
+LEGACY_MARKER = ".course-checkout.json"  # written by the code at tag course-final
 TIMEOUT_SLEEP = "3607"  # an unusual duration, so a surviving forced-timeout process is easy to find
 SANDBOX_MESSAGE = "temporary sandbox"  # Apptainer unpacks the SIF on every exec when it cannot mount it
 # Each concurrent probe writes its own /tmp/probe, waits, and must read back its own value.
@@ -182,6 +183,9 @@ def checkout(store, shard):
         if json.loads(marker.read_text())["bundle_manifest_sha256"] != manifest_digest:
             raise ValueError(f"{work} was unpacked from a different bundle; use a new STORE")
         return work
+    if (work / LEGACY_MARKER).exists():  # never mistake an old checkout for an interrupted unpack
+        raise ValueError(f"{work} is a checkout from the course-era code (tag course-final reads it); "
+                         "use a new STORE or move it aside")
     if work.exists():  # no marker: an interrupted unpack, which never started a run
         shutil.rmtree(work)
     work.mkdir(parents=True)
@@ -284,6 +288,9 @@ def execute(command, cwd, env):
 
 def run_shard(store, shard, attempt=None):
     store = store.resolve()
+    if (store / "work" / shard / LEGACY_MARKER).exists():  # refuse before writing anything into the store
+        raise SystemExit(f"{store / 'work' / shard} is a course-era checkout (tag course-final reads it); "
+                         "use a new STORE")
     (store / "shards").mkdir(parents=True, exist_ok=True)
     lock_path = store / "shards" / f"{shard}.lock"
     with open(lock_path, "w") as lock:
