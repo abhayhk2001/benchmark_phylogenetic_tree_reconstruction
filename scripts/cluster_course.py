@@ -54,7 +54,7 @@ PILOT_CASES = {"nonoise": "D1-CONIPHER_No-Noise-LTXSIM001",
 SEED_BUNDLES = (1, 2, 3, 4, 5)
 TOOLS = ("phyclone", "conipher")
 IMAGES = course_bundle.IMAGES
-UNIT_TESTS = ("test_run_in_env", "test_run_in_env_udocker", "test_run_phyclone", "test_run_conipher",
+UNIT_TESTS = ("test_run_in_env", "test_run_phyclone", "test_run_conipher",
               "test_course_stats", "test_course_bundle", "test_cluster_course", "test_phyclone_native",
               "test_conipher_adapter", "test_evaluate")
 TIMEOUT_SLEEP = "3607"  # an unusual duration, so a surviving forced-timeout process is easy to find
@@ -131,9 +131,9 @@ def build_images(store, images=IMAGES):
                 print(f"rebuilding: {stale}", flush=True)
         built = subprocess.run([binary, "build", "--force", str(sif), f"docker-archive://{archive}"]).returncode == 0
         if not built:
-            # Fall back to the flattened OCI layout (same layers, simpler index) used for udocker.
+            # Fall back to the flattened OCI layout (same layers, simpler index).
             copy = tmp / f"oci-{image}.tar"
-            course_bundle.udocker_archive(archive, copy)
+            course_bundle.flatten_oci_archive(archive, copy)
             try:
                 subprocess.run([binary, "build", "--force", str(sif), f"oci-archive://{copy}"], check=True)
             finally:

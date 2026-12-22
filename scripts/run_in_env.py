@@ -14,17 +14,15 @@ exit status, input checksums before/after, and produced artifacts.
 An optional --timeout SECONDS removes the container on expiry and retains partial
 artifacts with exit_reason=timeout. Without it, record fields are unchanged.
 
-Daemonless backends (course-scope runs only; Docker stays the default) run the same
-pinned image without a Docker daemon. Identity always comes from the `docker save`
-archive $BENCH_IMAGE_ARCHIVES/<name>.tar.
+The daemonless backend (Docker stays the default) runs the same pinned image without a
+Docker daemon. Identity always comes from the `docker save` archive
+$BENCH_IMAGE_ARCHIVES/<name>.tar.
   BENCH_BACKEND=apptainer (campus cluster): runs $BENCH_SIF_DIR/<name>.sif, which was
     built from that archive. The sidecar <name>.sif.json binds the SIF to the archive's
     image ID (cluster_course.py images writes it). Inputs are bound read-only, and
     --contain --workdir gives each run a private /tmp, /var/tmp and $HOME.
-  BENCH_BACKEND=udocker (Colab): runs the udocker container <name>, prepared once per
-    runtime, with a private /tmp bound per run.
-Both backends pin CPUs with taskset to CPUs this process may use (a Slurm cpuset need not
-start at CPU 0), and a timeout kills the whole process group. Memory is enforced only by a
+It pins CPUs with taskset to CPUs this process may use (a Slurm cpuset need not start at
+CPU 0), and a timeout kills the whole process group. Memory is enforced only by a
 surrounding Slurm job's cgroup, if any. The record keeps the Docker schema: `limits` holds
 only the Docker keys (the runners compare it exactly), and the backend adds `backend` and
 `daemonless` = {enforcement, cpus_pinned}.
@@ -112,7 +110,7 @@ def docker_json(*args) -> object:
                                      text=True).stdout)
 
 
-DAEMONLESS = ("udocker", "apptainer")
+DAEMONLESS = ("apptainer",)
 
 
 def apptainer_binary() -> str | None:
@@ -122,23 +120,18 @@ def apptainer_binary() -> str | None:
 
 def daemonless_backend() -> bool:
     """True when a daemonless backend is selected and available (replaces `docker info` host checks)."""
-    backend = os.environ.get("BENCH_BACKEND")
-    if backend == "udocker":
-        return shutil.which("udocker") is not None
-    if backend == "apptainer":
-        return apptainer_binary() is not None
-    return False
+    return os.environ.get("BENCH_BACKEND") == "apptainer" and apptainer_binary() is not None
 
 
-DAEMONLESS_ENFORCEMENT ="taskset+process-group timeout; memory not enforced; inputs checksum-verified"
+DAEMONLESS_ENFORCEMENT = "taskset+process-group timeout; memory not enforced; inputs read-only and checksum-verified"
 
 
-def daemonless_enforcement(backend="udocker") -> str:
+def daemonless_enforcement() -> str:
     """Under Slurm, the job cgroup caps memory for every run in the shard (not per run)."""
-    inputs = "inputs read-only and checksum-verified" if backend == "apptainer" else "inputs checksum-verified"
+    inputs = "inputs read-only and checksum-verified"
     memory = os.environ.get("SLURM_MEM_PER_NODE") or os.environ.get("SLURM_MEM_PER_CPU")
     if not memory:
-        return DAEMONLESS_ENFORCEMENT.replace("inputs checksum-verified", inputs)
+        return DAEMONLESS_ENFORCEMENT
     scope = "per node" if os.environ.get("SLURM_MEM_PER_NODE") else "per CPU"
     return ("taskset+process-group timeout; memory enforced by the Slurm job cgroup at shard level "
             f"({memory} MiB {scope}), not per run; {inputs}")
@@ -207,17 +200,6 @@ def apptainer_command(sif, cores, env, binds, scratch, workdir, cmd) -> list[str
     return [*launch, str(sif), "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
 
 
-def udocker_command(container, cores, env, mounts, workdir, cmd) -> list[str]:
-    """Build the launch command: taskset pins the job to the first `cores` allowed CPUs."""
-    launch = ["taskset", "-c", ",".join(map(str, allowed_cpus()[:cores])), "udocker"]
-    if os.getuid() == 0:  # Colab runs as root; udocker refuses root without this flag.
-        launch.append("--allow-root")
-    launch += ["run", f"--workdir={workdir}"]
-    launch += [f"--volume={host}:{target}" for host, target in mounts]
-    launch += [f"--env={k}={v}" for k, v in env.items()]
-    return [*launch, container, "/usr/bin/time", "-v", "-o", "/meta/time.txt", *cmd]
-
-
 def run_process_group(command, stdout, stderr, timeout):
     """Run in a new session and kill the whole group on timeout; return (status, timed_out)."""
     proc = subprocess.Popen(command, stdout=stdout, stderr=stderr, start_new_session=True)
@@ -275,7 +257,7 @@ def main(argv=None) -> int:
     if daemonless:
         short = image.split("/")[-1].split(":")[0]
         info = archive_identity(Path(os.environ["BENCH_IMAGE_ARCHIVES"]) / f"{short}.tar")
-        sif = sif_image(short, info["Id"]) if backend == "apptainer" else None
+        sif = sif_image(short, info["Id"])
         # No daemon: the host itself runs the container, so its arch stands in for the daemon's.
         daemon_arch = ARCH_ALIASES.get(platform.machine(), platform.machine())
     else:
@@ -292,18 +274,11 @@ def main(argv=None) -> int:
         # Runs share one image, so /tmp (numba and matplotlib caches) is private per run.
         private_tmp = Path(tempfile.mkdtemp(prefix="bench-tmp-"))
         cache_env = {"NUMBA_CACHE_DIR": "/tmp/numba", "MPLCONFIGDIR": "/tmp/mpl", **env}
-        if backend == "apptainer":
-            # Apptainer refuses to override HOME; --contain --workdir makes $HOME private instead.
-            binds = [(out_dir, "/out", False), (meta_dir, "/meta", False),
-                     *((p, f"/inputs/{p.name}", True) for p in inputs)]
-            docker_cmd = apptainer_command(sif["path"], pinned_cores(args.cpus), cache_env, binds, private_tmp,
-                                           args.workdir, cmd)
-        else:
-            # udocker has no read-only bind; input immutability rests on the before/after checksums.
-            mounts = [(out_dir, "/out"), (meta_dir, "/meta"), (private_tmp, "/tmp"),
-                      *((p, f"/inputs/{p.name}") for p in inputs)]
-            docker_cmd = udocker_command(short, pinned_cores(args.cpus), {"HOME": "/tmp", **cache_env}, mounts,
-                                         args.workdir, cmd)
+        # Apptainer refuses to override HOME; --contain --workdir makes $HOME private instead.
+        binds = [(out_dir, "/out", False), (meta_dir, "/meta", False),
+                 *((p, f"/inputs/{p.name}", True) for p in inputs)]
+        docker_cmd = apptainer_command(sif["path"], pinned_cores(args.cpus), cache_env, binds, private_tmp,
+                                       args.workdir, cmd)
     else:
         docker_cmd = ["docker", "run", "--rm", "--platform", f"linux/{image_arch}",
                       "--cpus", args.cpus, "--memory", args.memory, "--memory-swap", args.memory,
@@ -386,12 +361,11 @@ def main(argv=None) -> int:
     if daemonless:
         record["backend"] = backend
         # Not under `limits`: the runners refuse any record whose limits differ from the Docker keys.
-        record["daemonless"] = {"enforcement": daemonless_enforcement(backend), "cpus_pinned": pinned_cores(args.cpus)}
+        record["daemonless"] = {"enforcement": daemonless_enforcement(), "cpus_pinned": pinned_cores(args.cpus)}
         record["host"].update(cpu_model=cpu_model(), nproc=len(allowed_cpus()), node_cpus=os.cpu_count())
         if os.environ.get("SLURM_JOB_ID"):
             record["host"]["slurm_job_id"] = os.environ["SLURM_JOB_ID"]
-        if sif:
-            record["image_sif"] = sif
+        record["image_sif"] = sif
     if timed_out:
         record["exit_reason"] = "timeout"
     if timed_out and not daemonless:

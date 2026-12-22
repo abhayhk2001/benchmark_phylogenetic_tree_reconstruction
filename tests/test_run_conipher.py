@@ -148,24 +148,22 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse(runner.native_host())
             launch.assert_not_called()
 
-    def test_daemonless_backends_pass_host_gate_without_docker_daemon(self):
+    def test_daemonless_backend_passes_host_gate_without_docker_daemon(self):
         import run_in_env
-        for backend in ("udocker", "apptainer"):
-            with self.subTest(backend=backend), \
-                    mock.patch.object(runner.platform, "system", return_value="Linux"), \
-                    mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
-                    mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": backend}), \
-                    mock.patch.object(run_in_env.shutil, "which", return_value=f"/usr/local/bin/{backend}"), \
-                    mock.patch.object(runner.subprocess, "run") as launch:
-                self.assertTrue(runner.native_host())
-                launch.assert_not_called()
         with mock.patch.object(runner.platform, "system", return_value="Linux"), \
                 mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
-                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "udocker"}), \
+                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "apptainer"}), \
+                mock.patch.object(run_in_env.shutil, "which", return_value="/usr/local/bin/apptainer"), \
+                mock.patch.object(runner.subprocess, "run") as launch:
+            self.assertTrue(runner.native_host())
+            launch.assert_not_called()
+        with mock.patch.object(runner.platform, "system", return_value="Linux"), \
+                mock.patch.object(runner.platform, "machine", return_value="x86_64"), \
+                mock.patch.dict(run_in_env.os.environ, {"BENCH_BACKEND": "apptainer"}), \
                 mock.patch.object(run_in_env.shutil, "which", return_value=None), \
                 mock.patch.object(runner.subprocess, "run") as launch:
             launch.return_value.returncode = 1
-            self.assertFalse(runner.native_host())  # udocker missing: falls back to the Docker check
+            self.assertFalse(runner.native_host())  # apptainer missing: falls back to the Docker check
 
     def test_source_panel_change_blocks_each_new_case_before_launch(self):
         self.panel["source_panel"] = {"path": "manifests/phyclone_panel.json", "sha256": "frozen"}

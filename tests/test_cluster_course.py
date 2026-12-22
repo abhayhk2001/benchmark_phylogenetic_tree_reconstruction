@@ -12,6 +12,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import course_bundle
 import cluster_course
+from test_run_in_env import write_archive
 
 
 def make_bundle(store):
@@ -60,6 +61,11 @@ class CatalogueTests(unittest.TestCase):
         for tool in cluster_course.TOOLS:
             declared = {job["case_id"] for job in manifest["outcomes"][tool]}
             self.assertEqual(set(cluster_course.EVAL_CASES) - declared, set(), tool)
+
+    def test_session0_unit_tests_exist(self):
+        # session0 runs these by module name; a renamed or deleted module would fail it on the cluster.
+        tests = Path(__file__).resolve().parent
+        self.assertEqual([name for name in cluster_course.UNIT_TESTS if not (tests / f"{name}.py").is_file()], [])
 
     def test_commands(self):
         pilot = cluster_course.commands("pilot-conipher-hard-b3", 1, python="py")[0]
@@ -228,7 +234,6 @@ class ImageBuildTests(unittest.TestCase):
     """`images`: SIFs built from the pinned archives, with sidecars that run_in_env.sif_image accepts."""
 
     def setUp(self):
-        from test_run_in_env_udocker import write_archive
         self.tmp = tempfile.TemporaryDirectory()
         self.store = Path(self.tmp.name)
         (self.store / "bundle/images").mkdir(parents=True)
@@ -272,7 +277,7 @@ class ImageBuildTests(unittest.TestCase):
         self.assertEqual(len([c for c in self.calls if c[1] == "build"]), 1)
 
     def test_docker_archive_failure_falls_back_to_the_flattened_oci_copy(self):
-        with mock.patch.object(cluster_course.course_bundle, "udocker_archive",
+        with mock.patch.object(cluster_course.course_bundle, "flatten_oci_archive",
                                side_effect=lambda src, dst: Path(dst).write_bytes(b"oci")) as flatten:
             self.build(docker_archive_works=False)
         flatten.assert_called_once()

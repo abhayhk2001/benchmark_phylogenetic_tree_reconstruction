@@ -65,13 +65,13 @@ class CourseBundleTests(unittest.TestCase):
                 tar.addfile(info, io.BytesIO(data))
         return refs
 
-    def test_udocker_archive_flattens_index_and_drops_repeated_empty_layer(self):
+    def test_flatten_oci_archive_flattens_index_and_drops_repeated_empty_layer(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, target = Path(tmp) / "img.tar", Path(tmp) / "copy.tar"
             refs = self.docker_save(source, ["base", "app", "empty", "tool", "empty"])
             # The synthetic "empty" layer stands in for Docker's real empty layer digest.
             with mock.patch.object(course_bundle, "EMPTY_LAYER", refs["empty"]["digest"]):
-                self.assertEqual(course_bundle.udocker_archive(source, target), 4)
+                self.assertEqual(course_bundle.flatten_oci_archive(source, target), 4)
             with tarfile.open(target) as tar:
                 index = json.loads(tar.extractfile("index.json").read())
                 entry = index["manifests"][0]
@@ -84,12 +84,12 @@ class CourseBundleTests(unittest.TestCase):
                          [refs[name]["digest"] for name in ("base", "app", "empty", "tool")])
         self.assertIn("oci-layout", names)
 
-    def test_udocker_archive_refuses_a_repeated_non_empty_layer(self):
+    def test_flatten_oci_archive_refuses_a_repeated_non_empty_layer(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "img.tar"
             self.docker_save(source, ["base", "app", "app"])
             with self.assertRaises(ValueError):
-                course_bundle.udocker_archive(source, Path(tmp) / "copy.tar")
+                course_bundle.flatten_oci_archive(source, Path(tmp) / "copy.tar")
 
     def test_allowlist_has_no_d3_cases(self):
         self.assertFalse([case for case in course_bundle.D1_CASES + course_bundle.D2_CASES if case.startswith("D3")])

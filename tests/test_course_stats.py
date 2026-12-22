@@ -26,7 +26,7 @@ class CourseStatsTests(unittest.TestCase):
     def outcome(self, run_id, case_id, seed, failure=None, timeout=False, rss_kib=2048, scored=True):
         execution = {"elapsed_seconds": 100.0, "user_seconds": 90.0, "system_seconds": 5.0,
                      "peak_rss_kib": rss_kib, "image_id": "sha256:img", "tool_commit": "abc", "emulated": False,
-                     "backend": "udocker", "limits": {"cpus": "1", "memory": "6g", "timeout_seconds": 3600},
+                     "backend": "apptainer", "limits": {"cpus": "1", "memory": "6g", "timeout_seconds": 3600},
                      "host": {"cpu_model": "Xeon", "nproc": 2}}
         if timeout:
             execution["exit_reason"] = "timeout"

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build the Colab course bundle: code, an explicit D1/D2 case allowlist, and two images.
+"""Build the cluster bundle: code, an explicit D1/D2 case allowlist, and two images.
 
   python3 -I scripts/course_bundle.py --output ~/course-bundle            # Mac, once
   python3 -I scripts/course_bundle.py --output OUT --no-images            # code and data only
 
 It writes OUT/course_bundle.tar (paths relative to benchmarking/), and next to it
 OUT/bundle_manifest.json with the SHA-256 of every member. It also writes
-OUT/images/{phyclone,conipher}.tar from `docker save`; a daemonless runtime verifies
-those against the pinned digests.
+OUT/images/{phyclone,conipher}.tar from `docker save`; the cluster builds its SIFs from
+those archives and verifies them against the pinned digests on every run.
 
 Code comes from git's tracked and unignored files, so ignored data never rides along.
 Data comes only from the case allowlist below. Every path is checked: nothing may
@@ -107,14 +107,15 @@ def build(root, output, images=True):
     return len(members)
 
 
-def udocker_archive(source, target, architecture="amd64"):
-    """Copy a `docker save` archive into an OCI layout that udocker 1.3 can load.
+def flatten_oci_archive(source, target, architecture="amd64"):
+    """Copy a `docker save` archive into a flat OCI layout: the SIF-build fallback.
 
-    udocker's OCI loader cannot follow Docker's nested index (image index -> platform
-    manifest plus attestation manifest), and it moves each layer blob out of the archive,
-    so a layer listed twice stops the load. The copy points index.json straight at the
-    platform manifest and drops repeats of Docker's empty layer, which leaves the
-    filesystem unchanged. Any other repeated layer is refused. Image identity is still
+    `cluster_course.py images` uses it when `apptainer build docker-archive://` fails.
+    Some OCI loaders cannot follow Docker's nested index (image index -> platform
+    manifest plus attestation manifest) or stop at a layer listed twice. The copy points
+    index.json straight at the platform manifest and drops repeats of Docker's empty
+    layer, which leaves the filesystem unchanged; Apptainer then builds from
+    oci-archive://. Any other repeated layer is refused. Image identity is still
     checked against the original archive (run_in_env.archive_identity).
     """
     with tarfile.open(source) as archive:
@@ -155,7 +156,7 @@ def udocker_archive(source, target, architecture="amd64"):
 
 
 def verify(bundle_dir, root):
-    """Check an unpacked bundle (on Colab) against its manifest; return the number of files checked."""
+    """Check an unpacked bundle against its manifest; return the number of files checked."""
     manifest = json.loads((bundle_dir / "bundle_manifest.json").read_text())
     for name, digest in manifest["files"].items():
         if sha256(root / name) != digest:
@@ -172,12 +173,7 @@ def main(argv=None):
     parser.add_argument("--no-images", action="store_true", help="skip docker save")
     parser.add_argument("--verify", type=Path, metavar="CHECKOUT",
                         help="verify an unpacked checkout against OUTPUT's manifest instead of building")
-    parser.add_argument("--udocker-archive", type=Path, nargs=2, metavar=("SOURCE", "TARGET"),
-                        help="(Colab) write a udocker-loadable copy of a docker-save archive")
     args = parser.parse_args(argv)
-    if args.udocker_archive:
-        print(f"wrote {args.udocker_archive[1]} with {udocker_archive(*args.udocker_archive)} layers")
-        return 0
     if args.output is None:
         parser.error("--output is required")
     if args.verify:
