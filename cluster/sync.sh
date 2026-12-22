@@ -9,6 +9,7 @@
 #   HOST=icc  CLUSTER_USER=ahk8  REMOTE=/scratch/$CLUSTER_USER/phylo-bench  JOB_NAME=phylo-bench
 #   LOCAL=<parent of benchmarking/>/runs-cluster  INTERVAL=300 (seconds between passes)
 set -euo pipefail
+umask 077  # copies may hold D3 shard outputs
 HOST=${HOST:-icc}
 CLUSTER_USER=${CLUSTER_USER:-ahk8}
 REMOTE=${REMOTE:-/scratch/$CLUSTER_USER/phylo-bench}
@@ -33,7 +34,7 @@ sync_once() {
     fi
     got=$(shasum -a 256 "$LOCAL/shards/$archive" | cut -d' ' -f1)
     if [ "$got" = "$want" ]; then
-      mv "$tmp" "$LOCAL/shards/$r"; chmod 644 "$LOCAL/shards/$r"
+      mv "$tmp" "$LOCAL/shards/$r"; chmod 600 "$LOCAL/shards/$r"
       echo "$(date '+%H:%M') copied $base (sha256 ok)"; new=$((new + 1))
     else
       rm -f "$tmp"; echo "$(date '+%H:%M') MISMATCH $archive: will retry" >&2

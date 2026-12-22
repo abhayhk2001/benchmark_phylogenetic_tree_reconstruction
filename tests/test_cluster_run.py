@@ -215,6 +215,16 @@ class DriverTests(unittest.TestCase):
         self.run_shard("score", fake_runs())
         self.assertTrue((self.store / "work/score/data/reference/D3-selected/published_reference/metadata.json").is_file())
 
+    def test_d1_d2_shards_export_runs_only(self):
+        def execute(command, cwd, env):  # scoring may rebuild a reference table under data/
+            target = cwd / "data/reference/D2-p2_wgs-p2/truth/pairs.tsv.gz"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("x")
+            return fake_runs("phyclone-x")(command, cwd, env)
+        self.run_shard("eval-D2-p2_wgs-p2", execute)
+        with tarfile.open(self.store / "shards/eval-D2-p2_wgs-p2-a1.tar") as tar:
+            self.assertFalse([n for n in tar.getnames() if n.startswith("data")])
+
     def test_checkout_never_deletes_a_course_era_checkout(self):
         work = self.store / "work/score"
         work.mkdir(parents=True)

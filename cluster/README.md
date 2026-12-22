@@ -125,7 +125,7 @@ $STORE/venv/bin/python -I $STORE/src/scripts/cluster_run.py status --store $STOR
 bash $STORE/src/cluster/submit.sh d3                # 1 shard, 1 CPU: published reference for D3-selected
 ```
 
-D3 shard names never carry a case identifier. A shard archive also carries every file under
+D3 shard names never carry a case identifier. A D3 shard archive also carries every file under
 `data/` that the shard created or changed (here `data/reference/D3-selected/published_reference/`),
 and the merge restores those files. D3 tool shards wait for the D3 evaluation-panel lock
 (`data/d3/panel_resolution.json`); they are part of the next-tests plan.

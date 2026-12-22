@@ -410,14 +410,17 @@ python3 -I scripts/reference_pairs.py --canonical-root data/canonical --case D3-
 
 The cohort loader reproduced the eligibility audit. Its report contains aggregate
 eligibility counts. D3 canonical cases, pair references, and the case-key
-resolution file stay under ignored local paths. The steps that use the `inspect` image
-(`load_d3.py`, `d3_audit.sh`, `reference_pairs.py --published`) run on the cluster like
-every other tool. Build the bundle with `--d3` to add the raw D3 sources, the D3
+resolution file stay under ignored local paths. The published reference
+(`reference_pairs.py --published`, in the `inspect` image) runs on the cluster as the `d3`
+shard. `load_d3.py` and `d3_audit.sh` also use `inspect`; their outputs are already in
+`data/` and `reports/`, and rerunning them on the cluster would need shards of their own
+(`d3_audit.sh` writes to `reports/`, which no shard carries home). Build the bundle with `--d3` to add the raw D3 sources, the D3
 canonical, derived and reference trees, `data/d3/` and the `inspect` archive. Upload it
 only into a private store (`chmod 700`); `cluster_run.py` refuses a D3 bundle in any other
 store. The `d3` shard group runs the published-reference extraction for `D3-selected`;
-its pair table under `data/reference/` comes home in the shard archive. D3 tool shards
-wait for the D3 evaluation-panel lock. Merging a D3 run on the Mac needs
+its pair table under `data/reference/` comes home in the shard archive. Shards for the
+frozen `D3-selected` validation outcomes come with the validation shard groups; the D3
+evaluation panel waits for its lock. Merging a D3 run on the Mac needs
 `chmod 700 ../runs-cluster` too. `shard_stats.py` tables cover D1 and D2 only.
 [D3 cohort loading report](reports/d3_cohort_loading.md)
 

@@ -23,8 +23,10 @@ outcomes. The `score` shard (or the same command on the Mac, with the synced sha
 STORE) merges every archive; evaluate.smoke_outcome finds the cached scores by content
 hash, so the merge only rescores what changed.
 
-A shard also exports every file under data/ that its commands created or changed (newer
-than its checkout), so outputs written outside runs/ come home; restore merges them.
+A D3 shard also exports every file under data/ that its commands created or changed (newer
+than its checkout), so outputs written outside runs/ come home; restore merges them. Other
+shards export runs/ only (their scoring may rebuild reference tables under data/, which the
+merge rebuilds the same way).
 
 D3: the `d3` group runs only from a bundle built with `cluster_bundle.py --d3`, and any D3
 bundle runs only in a private STORE (no group or other access; `chmod 700 STORE`). D3 shard
@@ -73,6 +75,7 @@ UNIT_TESTS = ("test_run_in_env", "test_run_phyclone", "test_run_conipher",
               "test_conipher_adapter", "test_evaluate")
 # Shared folders under runs/: not run dirs; every shard archive carries them and restore merges them.
 SHARED_DIRS = ("shards", "evaluation-smoke")
+DATA_EXPORT_PREFIXES = ("d3-",)  # shards whose outputs under data/ travel in the archive
 LEGACY_MARKER = ".course-checkout.json"  # written by the code at tag course-final
 TIMEOUT_SLEEP = "3607"  # an unusual duration, so a surviving forced-timeout process is easy to find
 SANDBOX_MESSAGE = "temporary sandbox"  # Apptainer unpacks the SIF on every exec when it cannot mount it
@@ -390,7 +393,7 @@ def _run_locked(store, shard, attempt):
     with tarfile.open(staged, "w") as tar:
         for run in [*run_dirs(work), *(name for name in SHARED_DIRS if (work / "runs" / name).is_dir())]:
             tar.add(work / "runs" / run, arcname=f"runs/{run}")
-        data = changed_data(work)
+        data = changed_data(work) if shard.startswith(DATA_EXPORT_PREFIXES) else []
         for path in data:  # e.g. data/reference/<case>/published_reference/
             tar.add(work / path, arcname=path)
     staged.replace(store / "shards" / name)
